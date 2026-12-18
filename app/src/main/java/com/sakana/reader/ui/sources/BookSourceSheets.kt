@@ -103,6 +103,7 @@ import kotlinx.coroutines.launch
 fun BookSourceManagerSheet(
     visible: Boolean,
     anchorBounds: AnchorBoundsPx? = null,
+    scrimAlphaBoost: Boolean = false,
     backdrop: Backdrop?,
     sources: List<BookSourceEntity>,
     onImportFromUrl: (String, (Boolean, String) -> Unit) -> Unit,
@@ -163,6 +164,7 @@ fun BookSourceManagerSheet(
         expandedHeight = 580.dp,
         expandedCornerRadius = 28.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = scrimAlphaBoost,
         onDismiss = onDismiss,
     ) {
         Column(
@@ -640,6 +642,7 @@ fun BookSourceManagerSheet(
         expandedWidth = 296.dp,
         expandedHeight = 186.dp,
         expandedCornerRadius = 26.dp,
+        scrimAlphaBoost = true,
         onDismiss = { showClearConfirm = false },
     ) {
         Column(
@@ -781,6 +784,7 @@ fun OnlineBookDetailSheet(
         expandedHeight = 608.dp,
         expandedCornerRadius = 30.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = true,
         onDismiss = {
             downloadJob?.cancel()
             onDismiss()

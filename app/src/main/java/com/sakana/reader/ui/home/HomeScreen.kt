@@ -1502,7 +1502,6 @@ fun HomeSettingsSheet(
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
                         .clickable {
                             val anchor = tapZoneArrowCoords.toAnchorBoundsPx()
-                            onDismiss()
                             onOpenTapZoneEditor(anchor)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1606,7 +1605,6 @@ fun HomeSettingsSheet(
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
                         .clickable {
                             val anchor = highlightArrowCoords.toAnchorBoundsPx()
-                            onDismiss()
                             onOpenHighlightColorEditor(anchor)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1663,7 +1661,6 @@ fun HomeSettingsSheet(
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
                         .clickable {
                             val anchor = bookSourceArrowCoords.toAnchorBoundsPx()
-                            onDismiss()
                             onOpenBookSourceManager(anchor)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1714,7 +1711,6 @@ fun HomeSettingsSheet(
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
                         .clickable {
                             val anchor = onboardingArrowCoords.toAnchorBoundsPx()
-                            onDismiss()
                             onOpenOnboarding(anchor)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),

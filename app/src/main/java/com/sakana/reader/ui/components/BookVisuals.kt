@@ -660,8 +660,9 @@ fun BookActionSheet(
     }
 
     // Matches iOS 26 Apple Books Video 1: compact Liquid Glass popover blooming straight from the tapped "···" button!
+    // Stays visible beneath secondary popovers so the first-level menu is preserved in the stack.
     LiquidGlassAnchoredMorphPopover(
-        visible = visible && book != null && activeSubSheet == null,
+        visible = visible && book != null,
         anchorBounds = anchorBounds,
         backdrop = backdrop,
         expandedWidth = 256.dp,
@@ -785,6 +786,7 @@ fun BookActionSheet(
         expandedHeight = 286.dp,
         expandedCornerRadius = 26.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = true,
         onDismiss = { activeSubSheet = null },
     ) {
         if (book != null) {
@@ -865,6 +867,7 @@ fun BookActionSheet(
         expandedHeight = 368.dp,
         expandedCornerRadius = 26.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = true,
         onDismiss = { activeSubSheet = null },
     ) {
         if (book != null) {
@@ -960,6 +963,7 @@ fun BookActionSheet(
         expandedHeight = 196.dp,
         expandedCornerRadius = 26.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = true,
         onDismiss = { activeSubSheet = null },
     ) {
         if (book != null) {

@@ -1315,7 +1315,6 @@ fun PdfReaderScreen(
                                             IconButton(
                                                 onClick = {
                                                     overviewSheetAnchor = overviewBtnCoords.toAnchorBoundsPx()
-                                                    showChrome = false
                                                     showOverviewSheet = true
                                                 },
                                                 modifier = Modifier
@@ -1327,7 +1326,6 @@ fun PdfReaderScreen(
                                             IconButton(
                                                 onClick = {
                                                     annotationsSheetAnchor = annotationsBtnCoords.toAnchorBoundsPx()
-                                                    showChrome = false
                                                     showAnnotationsSheet = true
                                                 },
                                                 modifier = Modifier
@@ -1356,7 +1354,6 @@ fun PdfReaderScreen(
                                                     .clip(CircleShape)
                                                     .clickable {
                                                         overviewSheetAnchor = pageBadgeCoords.toAnchorBoundsPx()
-                                                        showChrome = false
                                                         showOverviewSheet = true
                                                     }
                                                     .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1386,6 +1383,7 @@ fun PdfReaderScreen(
                 expandedHeight = 560.dp,
                 expandedCornerRadius = 30.dp,
                 preferHorizontalCenter = true,
+                scrimAlphaBoost = true,
                 onDismiss = { showOverviewSheet = false },
             ) {
                 val glassTileBg = if (colors.isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.56f)
@@ -1448,6 +1446,7 @@ fun PdfReaderScreen(
                                                 jumpToPage(p - 1)
                                                 jumpPageInput = ""
                                                 showOverviewSheet = false
+                                                showChrome = false
                                             }
                                         }
                                     ),
@@ -1466,6 +1465,7 @@ fun PdfReaderScreen(
                                             jumpToPage(p - 1)
                                             jumpPageInput = ""
                                             showOverviewSheet = false
+                                            showChrome = false
                                         } else {
                                             onShowMessage("请输入 1 ~ $totalPages 之间的页码")
                                         }
@@ -1502,6 +1502,7 @@ fun PdfReaderScreen(
                                 onClick = {
                                     jumpToPage(pageIdx)
                                     showOverviewSheet = false
+                                    showChrome = false
                                 }
                             )
                         }
@@ -1539,9 +1540,18 @@ fun PdfReaderScreen(
                 initialTab = if (tocEntries.isNotEmpty()) 0 else 1,
                 anchorBounds = annotationsSheetAnchor,
                 onDismiss = { showAnnotationsSheet = false },
-                onSelectChapter = { jumpToPage(it) },
-                onSelectTocEntry = { jumpToPage(it.chapterIndex) },
-                onSelectAnnotation = { jumpToPage(it.pageIndex) },
+                onSelectChapter = {
+                    showChrome = false
+                    jumpToPage(it)
+                },
+                onSelectTocEntry = {
+                    showChrome = false
+                    jumpToPage(it.chapterIndex)
+                },
+                onSelectAnnotation = {
+                    showChrome = false
+                    jumpToPage(it.pageIndex)
+                },
                 onEditAnnotation = {
                     showAnnotationsSheet = false
                     editingAnnotation = it
@@ -1553,7 +1563,10 @@ fun PdfReaderScreen(
                         sharePlainText(context, "${book.title} - 批注与笔记", md)
                     }
                 },
-                onSelectBookmark = { jumpToPage(it.pageIndex) },
+                onSelectBookmark = {
+                    showChrome = false
+                    jumpToPage(it.pageIndex)
+                },
                 onDeleteBookmark = { id -> scope.launch { repo.deleteBookmark(id) } },
             )
 

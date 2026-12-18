@@ -955,6 +955,7 @@ private fun ReaderAppRoot(
                     BookSourceManagerSheet(
                         visible = showBookSourceManagerSheet,
                         anchorBounds = bookSourceManagerAnchor,
+                        scrimAlphaBoost = showHomeSettingsSheet,
                         backdrop = shellBackdrop,
                         sources = bookSources,
                         onImportFromUrl = { url, onDone -> viewModel.importBookSourcesFromUrl(url, onDone) },

@@ -2372,7 +2372,7 @@ fun CollectionsAndFilterSheet(
     }
 
     LiquidGlassAnchoredMorphPopover(
-        visible = visible && !showNewColDialog,
+        visible = visible,
         anchorBounds = anchorBounds,
         backdrop = backdrop,
         expandedWidth = 322.dp,
@@ -2475,6 +2475,7 @@ fun CollectionsAndFilterSheet(
         expandedHeight = 204.dp,
         expandedCornerRadius = 26.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = true,
         onDismiss = { showNewColDialog = false },
     ) {
         var name by remember { mutableStateOf("") }

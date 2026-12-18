@@ -2572,12 +2572,10 @@ fun EpubReaderScreen(
                 onOpenToc = { anchor ->
                     tocSheetAnchor = anchor
                     tocInitialTab = 0
-                    showChrome = false
                     showTocSheet = true
                 },
                 onOpenSearch = { anchor ->
                     searchSheetAnchor = anchor
-                    showChrome = false
                     showSearchSheet = true
                 },
                 onApplyPreset = onApplyPreset,
@@ -2585,14 +2583,10 @@ fun EpubReaderScreen(
                 onImportFont = onImportFont,
                 onOpenTapZoneEditor = { anchor ->
                     tapZoneAnchor = anchor
-                    menuStage = ReaderMenuStage.BUTTON
-                    showChrome = false
                     showTapZoneSheet = true
                 },
                 onOpenHighlightColorEditor = { anchor ->
                     highlightColorAnchor = anchor
-                    menuStage = ReaderMenuStage.BUTTON
-                    showChrome = false
                     pendingCustomHighlightSelection = null
                     showHighlightColorSheet = true
                 },
@@ -2614,10 +2608,14 @@ fun EpubReaderScreen(
                 anchorBounds = tocSheetAnchor,
                 onDismiss = { showTocSheet = false },
                 onSelectChapter = { idx ->
+                    menuStage = ReaderMenuStage.BUTTON
+                    showChrome = false
                     saveJumpOrigin()
                     loadChapterInWebView(idx, 0, 0f)
                 },
                 onSelectTocEntry = { entry ->
+                    menuStage = ReaderMenuStage.BUTTON
+                    showChrome = false
                     if (entry.chapterIndex == currentChapterIndex && !entry.anchorId.isNullOrBlank()) {
                         val quoted = JSONObject.quote(entry.anchorId)
                         webViewRef?.evaluateJavascript(
@@ -2635,6 +2633,8 @@ fun EpubReaderScreen(
                     }
                 },
                 onSelectAnnotation = { ann ->
+                    menuStage = ReaderMenuStage.BUTTON
+                    showChrome = false
                     saveJumpOrigin()
                     if (ann.chapterIndex == currentChapterIndex) {
                         val quoted = JSONObject.quote(ann.id)
@@ -2667,6 +2667,8 @@ fun EpubReaderScreen(
                     }
                 },
                 onSelectBookmark = { bm ->
+                    menuStage = ReaderMenuStage.BUTTON
+                    showChrome = false
                     saveJumpOrigin()
                     loadChapterInWebView(bm.chapterIndex, bm.pageIndex, bm.scrollFraction)
                 },
@@ -2696,6 +2698,8 @@ fun EpubReaderScreen(
                 },
                 onClearRecentQueries = { recentSearchQueries = emptyList() },
                 onSelectMatch = { match ->
+                    menuStage = ReaderMenuStage.BUTTON
+                    showChrome = false
                     saveJumpOrigin()
                     loadChapterInWebView(
                         chapterIdx = match.chapterIndex,

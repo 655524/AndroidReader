@@ -389,6 +389,7 @@ fun OnboardingOverlay(
             expandedCornerRadius = 32.dp,
             preferHorizontalCenter = true,
             preferVerticalCenter = true,
+            scrimAlphaBoost = true,
             onDismiss = onFinish,
         ) {
             onboardingCardContent(Modifier.fillMaxSize())

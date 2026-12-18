@@ -88,7 +88,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -2420,17 +2419,20 @@ data class AnchorBoundsPx(
 
 /**
  * Safely captures the live root-window bounds of any trigger button or chevron arrow (`>`)
- * right at tap time so scrollable/animated parent menus always report exact current coordinates.
+ * right at tap time using `positionInRoot()` + unclipped `size`, so scrollable or animated
+ * parent menus always report exact, unclipped pixel coordinates.
  */
 fun LayoutCoordinates?.toAnchorBoundsPx(): AnchorBoundsPx? {
     val coords = this?.takeIf { it.isAttached } ?: return null
-    val rect = coords.boundsInRoot()
-    if (rect.width <= 0.5f || rect.height <= 0.5f) return null
+    val w = coords.size.width.toFloat()
+    val h = coords.size.height.toFloat()
+    if (w <= 0.5f || h <= 0.5f) return null
+    val pos = coords.positionInRoot()
     return AnchorBoundsPx(
-        left = rect.left,
-        top = rect.top,
-        width = rect.width,
-        height = rect.height,
+        left = pos.x,
+        top = pos.y,
+        width = w,
+        height = h,
     )
 }
 
@@ -2454,6 +2456,7 @@ fun LiquidGlassAnchoredMorphPopover(
     preferHorizontalCenter: Boolean = false,
     preferVerticalCenter: Boolean = false,
     dismissOnOutsideTap: Boolean = true,
+    scrimAlphaBoost: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = ReaderTheme.colors
@@ -2475,7 +2478,7 @@ fun LiquidGlassAnchoredMorphPopover(
 
     LaunchedEffect(visible) {
         if (visible) {
-            if (anchorBounds != null && anchorBounds != lastOpenedAnchor && morphAnim.value < 0.85f) {
+            if (morphAnim.value <= 0.05f || (anchorBounds != null && anchorBounds != lastOpenedAnchor && morphAnim.value < 0.85f)) {
                 morphAnim.snapTo(0f)
             }
             lastOpenedAnchor = anchorBounds
@@ -2509,7 +2512,12 @@ fun LiquidGlassAnchoredMorphPopover(
     val navBarBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
     val imeBottomPx = with(density) { WindowInsets.ime.asPaddingValues().calculateBottomPadding().toPx() }
     val popoverShape = remember(expandedCornerRadius) { RoundedCornerShape(expandedCornerRadius) }
-    val scrimMaxAlpha = if (colors.isDark) 0.24f else 0.06f
+    val scrimMaxAlpha = when {
+        scrimAlphaBoost && colors.isDark -> 0.34f
+        scrimAlphaBoost -> 0.14f
+        colors.isDark -> 0.24f
+        else -> 0.06f
+    }
     var hostOriginX by remember { mutableFloatStateOf(0f) }
     var hostOriginY by remember { mutableFloatStateOf(0f) }
 
@@ -2562,29 +2570,51 @@ fun LiquidGlassAnchoredMorphPopover(
             rawTargetLeft.coerceIn(edgePadPx, (rootWPx - targetWPx - edgePadPx).coerceAtLeast(edgePadPx))
         }
 
+        val usableHPx = (rootHPx - topSafePx - bottomSafePx).coerceAtLeast(targetHPx)
         val maxTargetTop = (rootHPx - bottomSafePx - targetHPx).coerceAtLeast(topSafePx)
-        val targetTop = if (preferVerticalCenter) {
-            (topSafePx + ((rootHPx - topSafePx - bottomSafePx) - targetHPx) * 0.5f).coerceIn(topSafePx, maxTargetTop)
-        } else {
-            // Open downward right over/below trigger if space permits; otherwise flip cleanly upward
-            val spaceBelow = (rootHPx - bottomSafePx) - aT
-            val spaceAbove = (aT + aH) - topSafePx
-            val openDownward = spaceBelow >= targetHPx || spaceBelow >= spaceAbove
-            val verticalNudgePx = with(density) { 2.dp.toPx() }
-            if (openDownward) {
-                (aT - verticalNudgePx).coerceIn(topSafePx, maxTargetTop)
-            } else {
-                (aT + aH + verticalNudgePx - targetHPx).coerceIn(topSafePx, maxTargetTop)
+        val centeredTop = (topSafePx + (usableHPx - targetHPx) * 0.5f).coerceIn(topSafePx, maxTargetTop)
+        val nearTopEdgePx = with(density) { 88.dp.toPx() }
+        val targetTop = when {
+            preferVerticalCenter -> centeredTop
+            preferHorizontalCenter && (aT - topSafePx) > nearTopEdgePx -> {
+                // For mid-screen menu triggers (e.g. '>' arrows inside a parent menu), keep the expanded
+                // secondary sheet balanced near vertical center while strictly enclosing the trigger arrow
+                // so the bloom radiates naturally from the exact arrow with 0 residual jump!
+                val minCoveringTop = (anchorCy - targetHPx * 0.86f).coerceIn(topSafePx, maxTargetTop)
+                val maxCoveringTop = (anchorCy - targetHPx * 0.14f).coerceIn(topSafePx, maxTargetTop)
+                if (minCoveringTop <= maxCoveringTop) {
+                    centeredTop.coerceIn(minCoveringTop, maxCoveringTop)
+                } else {
+                    centeredTop
+                }
+            }
+            else -> {
+                // Open downward right over/below top-edge trigger if space permits; otherwise flip cleanly upward
+                val spaceBelow = (rootHPx - bottomSafePx) - aT
+                val spaceAbove = (aT + aH) - topSafePx
+                val openDownward = spaceBelow >= targetHPx || spaceBelow >= spaceAbove
+                val verticalNudgePx = with(density) { 2.dp.toPx() }
+                if (openDownward) {
+                    (aT - verticalNudgePx).coerceIn(topSafePx, maxTargetTop)
+                } else {
+                    (aT + aH + verticalNudgePx - targetHPx).coerceIn(topSafePx, maxTargetTop)
+                }
             }
         }
 
-        // Exact normalized pivot at the tapped button / chevron arrow center + residual clamp offset
-        // so frame-0 always sits 100% pixel-centered on the small trigger even near screen edges!
-        val pivotX = ((anchorCx - targetLeft) / targetWPx).coerceIn(0.06f, 0.94f)
-        val pivotY = ((anchorCy - targetTop) / targetHPx).coerceIn(0.06f, 0.94f)
+        // Exact normalized pivot at the tapped button / chevron arrow center + residual offset
+        // so frame-0 sits 100% pixel-centered right on the small chevron arrow with zero jump!
+        val pivotX = ((anchorCx - targetLeft) / targetWPx).coerceIn(0f, 1f)
+        val pivotY = ((anchorCy - targetTop) / targetHPx).coerceIn(0f, 1f)
         val residualDx = anchorCx - (targetLeft + pivotX * targetWPx)
         val residualDy = anchorCy - (targetTop + pivotY * targetHPx)
-        val startScale = min(aW / targetWPx, aH / targetHPx).coerceIn(0.08f, 0.22f)
+        val startScale = min(aW / targetWPx, aH / targetHPx).coerceIn(0.05f, 0.20f)
+
+        val latestPivotX = rememberUpdatedState(pivotX)
+        val latestPivotY = rememberUpdatedState(pivotY)
+        val latestResidualDx = rememberUpdatedState(residualDx)
+        val latestResidualDy = rememberUpdatedState(residualDy)
+        val latestStartScale = rememberUpdatedState(startScale)
 
         val targetWDp = with(density) { targetWPx.toDp() }
         val targetHDp = with(density) { targetHPx.toDp() }
@@ -2612,7 +2642,7 @@ fun LiquidGlassAnchoredMorphPopover(
                 )
         )
 
-        // Single fixed-size GPU-composited Liquid Glass Popover blooming straight from the small button!
+        // Single fixed-size GPU-composited Liquid Glass Popover blooming straight from the small trigger!
         LiquidGlassMorphCard(
             backdrop = backdrop,
             shape = popoverShape,
@@ -2624,14 +2654,15 @@ fun LiquidGlassAnchoredMorphPopover(
             layerBlock = {
                 val p = morphAnim.value.coerceAtLeast(0f)
                 val clamped = p.coerceIn(0f, 1f)
+                val s0 = latestStartScale.value
                 val fluidPulse = sin(clamped * PI).toFloat() * 0.032f
-                val sX = (startScale + (1f - startScale) * p * (1f + fluidPulse)).coerceAtLeast(0.10f)
-                val sY = (startScale + (1f - startScale) * p * (1f - fluidPulse * 0.35f)).coerceAtLeast(0.10f)
-                transformOrigin = TransformOrigin(pivotX, pivotY)
+                val sX = (s0 + (1f - s0) * p * (1f + fluidPulse)).coerceAtLeast(0.04f)
+                val sY = (s0 + (1f - s0) * p * (1f - fluidPulse * 0.35f)).coerceAtLeast(0.04f)
+                transformOrigin = TransformOrigin(latestPivotX.value, latestPivotY.value)
                 scaleX = sX
                 scaleY = sY
-                translationX = residualDx * (1f - clamped)
-                translationY = residualDy * (1f - clamped)
+                translationX = latestResidualDx.value * (1f - clamped)
+                translationY = latestResidualDy.value * (1f - clamped)
                 alpha = if (latestVisible.value) {
                     (p / 0.14f).coerceIn(0f, 1f)
                 } else {

@@ -717,11 +717,9 @@ fun ReaderMorphGlassControl(
                                 onShareBook()
                             },
                             onOpenToc = { anchor ->
-                                onChangeStage(ReaderMenuStage.BUTTON)
                                 onOpenToc(anchor)
                             },
                             onOpenSearch = { anchor ->
-                                onChangeStage(ReaderMenuStage.BUTTON)
                                 onOpenSearch(anchor)
                             },
                             onOpenThemeSettings = {
@@ -2159,6 +2157,7 @@ fun ReaderTocAndAnnotationsSheet(
         expandedHeight = 568.dp,
         expandedCornerRadius = 30.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = true,
         onDismiss = onDismiss,
     ) {
         var activeTab by remember(initialTab) { mutableIntStateOf(initialTab) }
@@ -2566,6 +2565,7 @@ fun ReaderSearchSheet(
         expandedHeight = 548.dp,
         expandedCornerRadius = 30.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = true,
         onDismiss = {
             keyboardController?.hide()
             onDismiss()
@@ -3471,6 +3471,7 @@ fun TapZoneEditorSheet(
         expandedHeight = 568.dp,
         expandedCornerRadius = 30.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = true,
         onDismiss = onDismiss,
     ) {
         Column(
@@ -4049,6 +4050,7 @@ fun CustomHighlightColorEditorSheet(
         expandedHeight = 610.dp,
         expandedCornerRadius = 30.dp,
         preferHorizontalCenter = true,
+        scrimAlphaBoost = true,
         onDismiss = onDismiss,
     ) {
         Column(
