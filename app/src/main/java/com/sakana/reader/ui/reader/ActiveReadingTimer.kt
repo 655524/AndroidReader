@@ -31,6 +31,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ActiveReadingTracker(
     bookId: String,
+    bookTitle: String = "",
+    coverColorArgb: Int = 0xFF3A4A5E.toInt(),
     lastInteractionElapsedMs: Long,
     repo: BookRepository,
     onGoalCrossed: () -> Unit,
@@ -43,6 +45,8 @@ fun ActiveReadingTracker(
     }
     val latestInteractionMs by rememberUpdatedState(lastInteractionElapsedMs)
     val latestOnGoalCrossed by rememberUpdatedState(onGoalCrossed)
+    val latestBookTitle by rememberUpdatedState(bookTitle)
+    val latestCoverColor by rememberUpdatedState(coverColorArgb)
 
     var isResumed by remember {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
@@ -55,9 +59,18 @@ fun ActiveReadingTracker(
         val toSave = pendingSecondsRef[0]
         if (toSave <= 0) return
         pendingSecondsRef[0] = 0
+        val titleSnap = latestBookTitle
+        val colorSnap = latestCoverColor
         val targetScope = if (useAppScope && appScope != null) appScope else scope
         targetScope.launch {
-            val crossed = runCatching { repo.recordReadingSeconds(toSave) }.getOrDefault(false)
+            val crossed = runCatching {
+                repo.recordReadingSeconds(
+                    deltaSeconds = toSave,
+                    bookId = bookId,
+                    bookTitle = titleSnap,
+                    coverColorArgb = colorSnap,
+                )
+            }.getOrDefault(false)
             if (crossed && !useAppScope) {
                 withContext(Dispatchers.Main) { latestOnGoalCrossed() }
             }

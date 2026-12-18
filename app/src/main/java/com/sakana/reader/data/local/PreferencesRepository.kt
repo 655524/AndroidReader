@@ -37,6 +37,7 @@ class PreferencesRepository(private val context: Context) {
         val LETTER_SPACING = floatPreferencesKey("letter_spacing")
         val WORD_SPACING = floatPreferencesKey("word_spacing")
         val MARGIN_HORIZONTAL = floatPreferencesKey("margin_horizontal")
+        val MARGIN_VERTICAL = floatPreferencesKey("margin_vertical")
         val JUSTIFY_TEXT = booleanPreferencesKey("justify_text")
         val TWO_COLUMN_LANDSCAPE = booleanPreferencesKey("two_column_landscape")
         val BRIGHTNESS_OVERRIDE = floatPreferencesKey("brightness_override")
@@ -71,9 +72,7 @@ class PreferencesRepository(private val context: Context) {
             )
         }.getOrDefault(AppearanceMode.SYSTEM)
         ReaderSettings(
-            presetTheme = runCatching {
-                ReaderPresetTheme.valueOf(prefs[Keys.PRESET_THEME] ?: ReaderPresetTheme.ORIGINAL.name)
-            }.getOrDefault(ReaderPresetTheme.ORIGINAL),
+            presetTheme = ReaderPresetTheme.fromStoredName(prefs[Keys.PRESET_THEME]),
             appearanceMode = unifiedAppearance,
             pageTurnMode = runCatching {
                 PageTurnMode.valueOf(prefs[Keys.PAGE_TURN_MODE] ?: PageTurnMode.FAST_FADE.name)
@@ -85,6 +84,7 @@ class PreferencesRepository(private val context: Context) {
             letterSpacingEm = prefs[Keys.LETTER_SPACING] ?: 0.02f,
             wordSpacingEm = prefs[Keys.WORD_SPACING] ?: 0.0f,
             marginHorizontalDp = prefs[Keys.MARGIN_HORIZONTAL] ?: 22f,
+            marginVerticalDp = prefs[Keys.MARGIN_VERTICAL] ?: 18f,
             justifyText = prefs[Keys.JUSTIFY_TEXT] ?: true,
             twoColumnLandscape = prefs[Keys.TWO_COLUMN_LANDSCAPE] ?: true,
             brightnessOverride = prefs[Keys.BRIGHTNESS_OVERRIDE] ?: -1f,
@@ -147,9 +147,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun updateReaderSettings(transform: (ReaderSettings) -> ReaderSettings) {
         context.readerDataStore.edit { prefs ->
             val current = ReaderSettings(
-                presetTheme = runCatching {
-                    ReaderPresetTheme.valueOf(prefs[Keys.PRESET_THEME] ?: ReaderPresetTheme.ORIGINAL.name)
-                }.getOrDefault(ReaderPresetTheme.ORIGINAL),
+                presetTheme = ReaderPresetTheme.fromStoredName(prefs[Keys.PRESET_THEME]),
                 appearanceMode = runCatching {
                     AppearanceMode.valueOf(
                         prefs[Keys.APP_THEME_MODE] ?: prefs[Keys.APPEARANCE_MODE] ?: AppearanceMode.SYSTEM.name
@@ -165,6 +163,7 @@ class PreferencesRepository(private val context: Context) {
                 letterSpacingEm = prefs[Keys.LETTER_SPACING] ?: 0.02f,
                 wordSpacingEm = prefs[Keys.WORD_SPACING] ?: 0.0f,
                 marginHorizontalDp = prefs[Keys.MARGIN_HORIZONTAL] ?: 22f,
+                marginVerticalDp = prefs[Keys.MARGIN_VERTICAL] ?: 18f,
                 justifyText = prefs[Keys.JUSTIFY_TEXT] ?: true,
                 twoColumnLandscape = prefs[Keys.TWO_COLUMN_LANDSCAPE] ?: true,
                 brightnessOverride = prefs[Keys.BRIGHTNESS_OVERRIDE] ?: -1f,
@@ -185,6 +184,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.LETTER_SPACING] = next.letterSpacingEm
             prefs[Keys.WORD_SPACING] = next.wordSpacingEm
             prefs[Keys.MARGIN_HORIZONTAL] = next.marginHorizontalDp
+            prefs[Keys.MARGIN_VERTICAL] = next.marginVerticalDp
             prefs[Keys.JUSTIFY_TEXT] = next.justifyText
             prefs[Keys.TWO_COLUMN_LANDSCAPE] = next.twoColumnLandscape
             prefs[Keys.BRIGHTNESS_OVERRIDE] = next.brightnessOverride
@@ -195,13 +195,9 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun applyPresetTheme(theme: ReaderPresetTheme) {
+        // Preset themes strictly change background/color palette without touching user's typography & layout!
         updateReaderSettings {
-            it.copy(
-                presetTheme = theme,
-                fontFamilyId = theme.defaultFontId,
-                boldText = theme.defaultBold,
-                lineHeight = theme.defaultLineHeight,
-            )
+            it.copy(presetTheme = theme)
         }
     }
 

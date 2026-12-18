@@ -14,6 +14,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "books")
@@ -154,8 +156,24 @@ data class PdfInkStrokeEntity(
 data class DailyReadingEntity(
     @PrimaryKey val dateKey: String, // yyyy-MM-dd
     val secondsRead: Int = 0,
+    val wordsRead: Int = 0,
     val goalMinutesAtDay: Int = 30,
     val goalMet: Boolean = false,
+)
+
+@Entity(
+    tableName = "daily_book_reading",
+    primaryKeys = ["dateKey", "bookId"],
+    indices = [Index("dateKey"), Index("bookId")]
+)
+data class DailyBookReadingEntity(
+    val dateKey: String, // yyyy-MM-dd
+    val bookId: String,
+    val bookTitle: String,
+    val coverColorArgb: Int = 0xFF3A4A5E.toInt(),
+    val secondsRead: Int = 0,
+    val wordsRead: Int = 0,
+    val lastUpdatedAt: Long = System.currentTimeMillis(),
 )
 
 @Dao
@@ -267,6 +285,9 @@ interface AnnotationDao {
     @Query("SELECT * FROM annotations WHERE bookId = :bookId ORDER BY chapterIndex ASC, pageIndex ASC, createdAt ASC")
     fun observeAnnotationsForBook(bookId: String): Flow<List<AnnotationEntity>>
 
+    @Query("SELECT COUNT(*) FROM annotations")
+    fun observeTotalAnnotationCount(): Flow<Int>
+
     @Query("SELECT * FROM annotations WHERE bookId = :bookId")
     suspend fun getAnnotationsForBookOnce(bookId: String): List<AnnotationEntity>
 
@@ -317,6 +338,18 @@ interface ReadingStatsDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDay(entity: DailyReadingEntity)
+
+    @Query("SELECT * FROM daily_book_reading ORDER BY dateKey DESC, secondsRead DESC")
+    fun observeAllDailyBookReading(): Flow<List<DailyBookReadingEntity>>
+
+    @Query("SELECT * FROM daily_book_reading WHERE dateKey = :dateKey AND bookId = :bookId LIMIT 1")
+    suspend fun getDailyBook(dateKey: String, bookId: String): DailyBookReadingEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyBook(entity: DailyBookReadingEntity)
+
+    @Query("DELETE FROM daily_book_reading WHERE dateKey = :dateKey")
+    suspend fun clearDailyBooksForDay(dateKey: String)
 }
 
 @Database(
@@ -328,8 +361,9 @@ interface ReadingStatsDao {
         BookmarkEntity::class,
         PdfInkStrokeEntity::class,
         DailyReadingEntity::class,
+        DailyBookReadingEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ReaderDatabase : RoomDatabase() {
@@ -343,13 +377,38 @@ abstract class ReaderDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: ReaderDatabase? = null
 
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE daily_reading ADD COLUMN wordsRead INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_book_reading` (
+                        `dateKey` TEXT NOT NULL,
+                        `bookId` TEXT NOT NULL,
+                        `bookTitle` TEXT NOT NULL,
+                        `coverColorArgb` INTEGER NOT NULL,
+                        `secondsRead` INTEGER NOT NULL,
+                        `wordsRead` INTEGER NOT NULL,
+                        `lastUpdatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`dateKey`, `bookId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_book_reading_dateKey` ON `daily_book_reading` (`dateKey`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_book_reading_bookId` ON `daily_book_reading` (`bookId`)")
+            }
+        }
+
         fun getInstance(context: Context): ReaderDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     ReaderDatabase::class.java,
                     "sakana_reader.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

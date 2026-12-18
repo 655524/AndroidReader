@@ -8,6 +8,7 @@ import com.sakana.reader.data.local.BookCollectionCrossRef
 import com.sakana.reader.data.local.BookEntity
 import com.sakana.reader.data.local.BookmarkEntity
 import com.sakana.reader.data.local.CollectionEntity
+import com.sakana.reader.data.local.DailyBookReadingEntity
 import com.sakana.reader.data.local.DailyReadingEntity
 import com.sakana.reader.data.local.PdfInkStrokeEntity
 import com.sakana.reader.data.local.PreferencesRepository
@@ -53,6 +54,8 @@ class BookRepository(
     val collections: Flow<List<CollectionEntity>> = collectionDao.observeCollections()
     val collectionCrossRefs: Flow<List<BookCollectionCrossRef>> = collectionDao.observeCrossRefs()
     val dailyReadings: Flow<List<DailyReadingEntity>> = statsDao.observeAllDailyReading()
+    val dailyBookReadings: Flow<List<DailyBookReadingEntity>> = statsDao.observeAllDailyBookReading()
+    val totalAnnotationCount: Flow<Int> = annotationDao.observeTotalAnnotationCount()
 
     val readingStatsSummary: Flow<ReadingStatsSummary> = combine(
         dailyReadings,
@@ -386,9 +389,14 @@ class BookRepository(
     }
 
     /**
-     * Records active reading seconds and returns true if the user JUST crossed today's daily goal.
+     * Records active reading seconds (globally and per-book) and returns true if the user JUST crossed today's daily goal.
      */
-    suspend fun recordReadingSeconds(deltaSeconds: Int): Boolean = withContext(Dispatchers.IO) {
+    suspend fun recordReadingSeconds(
+        deltaSeconds: Int,
+        bookId: String? = null,
+        bookTitle: String? = null,
+        coverColorArgb: Int = 0xFF3A4A5E.toInt(),
+    ): Boolean = withContext(Dispatchers.IO) {
         if (deltaSeconds <= 0) return@withContext false
         val todayKey = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
         val goalMinutes = prefs.goalSettings.first().dailyGoalMinutes
@@ -396,6 +404,7 @@ class BookRepository(
 
         val existing = statsDao.getDay(todayKey)
         val prevSeconds = existing?.secondsRead ?: 0
+        val prevWords = existing?.wordsRead ?: 0
         val wasMet = existing?.goalMet == true
         val nextSeconds = prevSeconds + deltaSeconds
         val nowMet = nextSeconds >= goalSeconds
@@ -404,11 +413,65 @@ class BookRepository(
             DailyReadingEntity(
                 dateKey = todayKey,
                 secondsRead = nextSeconds,
+                wordsRead = prevWords,
                 goalMinutesAtDay = goalMinutes,
                 goalMet = nowMet,
             )
         )
+
+        if (!bookId.isNullOrBlank()) {
+            val existingBook = statsDao.getDailyBook(todayKey, bookId)
+            val resolvedTitle = bookTitle?.takeIf { it.isNotBlank() } ?: existingBook?.bookTitle ?: "图书"
+            statsDao.upsertDailyBook(
+                DailyBookReadingEntity(
+                    dateKey = todayKey,
+                    bookId = bookId,
+                    bookTitle = resolvedTitle,
+                    coverColorArgb = if (coverColorArgb != 0) coverColorArgb else (existingBook?.coverColorArgb ?: 0xFF3A4A5E.toInt()),
+                    secondsRead = (existingBook?.secondsRead ?: 0) + deltaSeconds,
+                    wordsRead = existingBook?.wordsRead ?: 0,
+                    lastUpdatedAt = System.currentTimeMillis(),
+                )
+            )
+        }
         !wasMet && nowMet
+    }
+
+    /**
+     * Records newly read character/word counts for today (both daily aggregate & per-book log).
+     */
+    suspend fun recordReadingWords(
+        deltaWords: Int,
+        bookId: String,
+        bookTitle: String,
+        coverColorArgb: Int = 0xFF3A4A5E.toInt(),
+    ) = withContext(Dispatchers.IO) {
+        val clamped = deltaWords.coerceIn(0, 20_000)
+        if (clamped <= 0) return@withContext
+        val todayKey = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val goalMinutes = prefs.goalSettings.first().dailyGoalMinutes
+        val existing = statsDao.getDay(todayKey)
+        statsDao.upsertDay(
+            DailyReadingEntity(
+                dateKey = todayKey,
+                secondsRead = existing?.secondsRead ?: 0,
+                wordsRead = (existing?.wordsRead ?: 0) + clamped,
+                goalMinutesAtDay = existing?.goalMinutesAtDay ?: goalMinutes,
+                goalMet = existing?.goalMet ?: false,
+            )
+        )
+        val existingBook = statsDao.getDailyBook(todayKey, bookId)
+        statsDao.upsertDailyBook(
+            DailyBookReadingEntity(
+                dateKey = todayKey,
+                bookId = bookId,
+                bookTitle = bookTitle.ifBlank { existingBook?.bookTitle ?: "图书" },
+                coverColorArgb = if (coverColorArgb != 0) coverColorArgb else (existingBook?.coverColorArgb ?: 0xFF3A4A5E.toInt()),
+                secondsRead = existingBook?.secondsRead ?: 0,
+                wordsRead = (existingBook?.wordsRead ?: 0) + clamped,
+                lastUpdatedAt = System.currentTimeMillis(),
+            )
+        )
     }
 
     suspend fun resetTodayReadingTime() = withContext(Dispatchers.IO) {
@@ -418,10 +481,12 @@ class BookRepository(
             DailyReadingEntity(
                 dateKey = todayKey,
                 secondsRead = 0,
+                wordsRead = 0,
                 goalMinutesAtDay = goalMinutes,
                 goalMet = false,
             )
         )
+        statsDao.clearDailyBooksForDay(todayKey)
     }
 
     private fun computeStatsSummary(

@@ -34,9 +34,6 @@ enum class ReaderPresetTheme(
     val darkBgHex: String,
     val darkTextHex: String,
     val darkSecondaryHex: String,
-    val defaultFontId: String,
-    val defaultBold: Boolean,
-    val defaultLineHeight: Float,
 ) {
     ORIGINAL(
         displayName = "原始",
@@ -46,69 +43,51 @@ enum class ReaderPresetTheme(
         darkBgHex = "#000000",
         darkTextHex = "#E5E5EA",
         darkSecondaryHex = "#8E8E93",
-        defaultFontId = "serif",
-        defaultBold = false,
-        defaultLineHeight = 1.65f,
     ),
     QUIET(
         displayName = "安静",
-        lightBgHex = "#F4F5F7",
-        lightTextHex = "#2C2E33",
-        lightSecondaryHex = "#7A7E87",
+        lightBgHex = "#F0F1F4",
+        lightTextHex = "#26282E",
+        lightSecondaryHex = "#747882",
         darkBgHex = "#1A1B1E",
-        darkTextHex = "#B8BCC4",
-        darkSecondaryHex = "#767A82",
-        defaultFontId = "sans",
-        defaultBold = false,
-        defaultLineHeight = 1.72f,
+        darkTextHex = "#C2C6CE",
+        darkSecondaryHex = "#7A7E87",
     ),
     PAPER(
         displayName = "纸质",
-        lightBgHex = "#F5EFE0",
+        lightBgHex = "#F6EFE0",
         lightTextHex = "#2E261B",
         lightSecondaryHex = "#7D6E59",
-        darkBgHex = "#1C1A17",
-        darkTextHex = "#D8CFC0",
-        darkSecondaryHex = "#8C8273",
-        defaultFontId = "serif",
-        defaultBold = false,
-        defaultLineHeight = 1.68f,
+        darkBgHex = "#1E1B17",
+        darkTextHex = "#DAD1C2",
+        darkSecondaryHex = "#8E8474",
     ),
-    BOLD(
-        displayName = "粗体",
-        lightBgHex = "#FFFFFF",
-        lightTextHex = "#000000",
-        lightSecondaryHex = "#48484A",
-        darkBgHex = "#0A0A0C",
-        darkTextHex = "#FFFFFF",
-        darkSecondaryHex = "#AEAEB2",
-        defaultFontId = "sans",
-        defaultBold = true,
-        defaultLineHeight = 1.60f,
+    EYE_CARE(
+        displayName = "护眼",
+        lightBgHex = "#E6F0E6",
+        lightTextHex = "#1E2E24",
+        lightSecondaryHex = "#5A7062",
+        darkBgHex = "#121B16",
+        darkTextHex = "#CBE0D2",
+        darkSecondaryHex = "#769180",
     ),
     CALM(
         displayName = "平静",
-        lightBgHex = "#EAE4D3",
-        lightTextHex = "#342E25",
-        lightSecondaryHex = "#7E7566",
-        darkBgHex = "#24211C",
-        darkTextHex = "#D2C9B8",
-        darkSecondaryHex = "#918878",
-        defaultFontId = "serif",
-        defaultBold = false,
-        defaultLineHeight = 1.78f,
+        lightBgHex = "#E8DFCB",
+        lightTextHex = "#342C22",
+        lightSecondaryHex = "#7C7262",
+        darkBgHex = "#24201A",
+        darkTextHex = "#D5CBB8",
+        darkSecondaryHex = "#928978",
     ),
     FOCUS(
         displayName = "专注",
-        lightBgHex = "#FCFAF5",
-        lightTextHex = "#1D1B18",
-        lightSecondaryHex = "#736F68",
-        darkBgHex = "#141416",
-        darkTextHex = "#DEDAD0",
-        darkSecondaryHex = "#848078",
-        defaultFontId = "mono_serif",
-        defaultBold = false,
-        defaultLineHeight = 1.85f,
+        lightBgHex = "#EBF1F8",
+        lightTextHex = "#1B2430",
+        lightSecondaryHex = "#5D6B7D",
+        darkBgHex = "#111722",
+        darkTextHex = "#CFD9E8",
+        darkSecondaryHex = "#7A899E",
     );
 
     fun bgColor(isDark: Boolean): Color = Color(android.graphics.Color.parseColor(if (isDark) darkBgHex else lightBgHex))
@@ -116,6 +95,14 @@ enum class ReaderPresetTheme(
     fun bgHex(isDark: Boolean): String = if (isDark) darkBgHex else lightBgHex
     fun textHex(isDark: Boolean): String = if (isDark) darkTextHex else lightTextHex
     fun secondaryHex(isDark: Boolean): String = if (isDark) darkSecondaryHex else lightSecondaryHex
+
+    companion object {
+        fun fromStoredName(raw: String?): ReaderPresetTheme {
+            if (raw.isNullOrBlank()) return ORIGINAL
+            if (raw == "BOLD") return EYE_CARE
+            return runCatching { valueOf(raw) }.getOrDefault(ORIGINAL)
+        }
+    }
 }
 
 enum class HighlightColor(
@@ -161,17 +148,106 @@ data class CustomFontItem(
 data class BuiltInFontOption(
     val id: String,
     val name: String,
+    val category: String,
     val cssFontFamily: String,
+    val assetFileName: String? = null,
+    val isVariableWeight: Boolean = false,
     val previewSample: String = "静观书韵 Aa",
 )
 
 val BuiltInFonts = listOf(
-    BuiltInFontOption("serif", "衬线宋体", "'Noto Serif CJK SC', 'Songti SC', Georgia, serif"),
-    BuiltInFontOption("sans", "系统黑体", "'Noto Sans CJK SC', Roboto, -apple-system, sans-serif"),
-    BuiltInFontOption("kai", "仿宋楷韵", "'KaiTi', 'STKaiti', 'Noto Serif CJK SC', serif"),
-    BuiltInFontOption("mono_serif", "等宽专注", "'Roboto Mono', 'Noto Sans Mono CJK SC', monospace"),
-    BuiltInFontOption("rounded", "圆润无衬线", "sans-serif-medium, 'Noto Sans CJK SC', sans-serif"),
+    BuiltInFontOption("serif", "系统宋体", "衬线", "'Noto Serif CJK SC', 'Songti SC', Georgia, serif"),
+    BuiltInFontOption("sans", "系统黑体", "无衬线", "'Noto Sans CJK SC', Roboto, -apple-system, sans-serif"),
+    BuiltInFontOption(
+        id = "lxgw_wenkai",
+        name = "霞鹜文楷",
+        category = "楷体",
+        cssFontFamily = "'SakanaBundled_lxgw_wenkai', 'Noto Serif CJK SC', serif",
+        assetFileName = "lxgw_wenkai.woff2",
+        isVariableWeight = false,
+    ),
+    BuiltInFontOption(
+        id = "zhuque_fangsong",
+        name = "朱雀仿宋",
+        category = "仿宋",
+        cssFontFamily = "'SakanaBundled_zhuque_fangsong', 'Noto Serif CJK SC', serif",
+        assetFileName = "zhuque_fangsong.woff2",
+        isVariableWeight = false,
+    ),
+    BuiltInFontOption(
+        id = "lxgw_zhisong",
+        name = "霞鹜新致宋",
+        category = "书宋",
+        cssFontFamily = "'SakanaBundled_lxgw_zhisong', 'Noto Serif CJK SC', serif",
+        assetFileName = "lxgw_zhisong.woff2",
+        isVariableWeight = false,
+    ),
+    BuiltInFontOption(
+        id = "lxgw_xihei",
+        name = "霞鹜新晰黑",
+        category = "人文黑",
+        cssFontFamily = "'SakanaBundled_lxgw_xihei', 'Noto Sans CJK SC', sans-serif",
+        assetFileName = "lxgw_xihei.woff2",
+        isVariableWeight = false,
+    ),
+    BuiltInFontOption(
+        id = "literata",
+        name = "Literata",
+        category = "英文书刊",
+        cssFontFamily = "'SakanaBundled_literata', 'Noto Serif CJK SC', Georgia, serif",
+        assetFileName = "literata.woff2",
+        isVariableWeight = true,
+    ),
+    BuiltInFontOption(
+        id = "lora",
+        name = "Lora",
+        category = "优雅衬线",
+        cssFontFamily = "'SakanaBundled_lora', 'Noto Serif CJK SC', Georgia, serif",
+        assetFileName = "lora.woff2",
+        isVariableWeight = true,
+    ),
+    BuiltInFontOption(
+        id = "merriweather",
+        name = "Merriweather",
+        category = "现代衬线",
+        cssFontFamily = "'SakanaBundled_merriweather', 'Noto Serif CJK SC', Georgia, serif",
+        assetFileName = "merriweather.woff2",
+        isVariableWeight = true,
+    ),
+    BuiltInFontOption(
+        id = "eb_garamond",
+        name = "EB Garamond",
+        category = "古典衬线",
+        cssFontFamily = "'SakanaBundled_eb_garamond', 'Noto Serif CJK SC', Georgia, serif",
+        assetFileName = "eb_garamond.woff2",
+        isVariableWeight = true,
+    ),
+    BuiltInFontOption(
+        id = "libre_baskerville",
+        name = "Baskerville",
+        category = "经典书籍",
+        cssFontFamily = "'SakanaBundled_libre_baskerville', 'Noto Serif CJK SC', Georgia, serif",
+        assetFileName = "libre_baskerville.woff2",
+        isVariableWeight = true,
+    ),
+    BuiltInFontOption(
+        id = "mono_serif",
+        name = "JetBrains 等宽",
+        category = "等宽专注",
+        cssFontFamily = "'SakanaBundled_mono_serif', 'Noto Sans Mono CJK SC', monospace",
+        assetFileName = "jetbrains_mono.woff2",
+        isVariableWeight = true,
+    ),
 )
+
+fun resolveBuiltInFont(fontId: String): BuiltInFontOption {
+    val normalized = when (fontId) {
+        "kai" -> "lxgw_wenkai"
+        "rounded" -> "lxgw_xihei"
+        else -> fontId
+    }
+    return BuiltInFonts.firstOrNull { it.id == normalized } ?: BuiltInFonts.first()
+}
 
 data class ReaderSettings(
     val presetTheme: ReaderPresetTheme = ReaderPresetTheme.ORIGINAL,
@@ -184,6 +260,7 @@ data class ReaderSettings(
     val letterSpacingEm: Float = 0.02f,
     val wordSpacingEm: Float = 0.0f,
     val marginHorizontalDp: Float = 22f,
+    val marginVerticalDp: Float = 18f,
     val justifyText: Boolean = true,
     val twoColumnLandscape: Boolean = true,
     val brightnessOverride: Float = -1f, // -1f = follow system

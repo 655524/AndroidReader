@@ -59,8 +59,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -137,6 +139,7 @@ import com.sakana.reader.ui.library.LibraryScreen
 import com.sakana.reader.ui.reader.EpubReaderScreen
 import com.sakana.reader.ui.reader.PdfReaderScreen
 import com.sakana.reader.ui.search.SearchScreen
+import com.sakana.reader.ui.stats.StatsScreen
 import com.sakana.reader.ui.theme.AndroidReaderTheme
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.delay
@@ -322,6 +325,9 @@ private fun ReaderAppRoot(
     val collections by viewModel.collections.collectAsState()
     val crossRefs by viewModel.collectionCrossRefs.collectAsState()
     val stats by viewModel.statsSummary.collectAsState()
+    val dailyReadings by viewModel.dailyReadings.collectAsState()
+    val dailyBookReadings by viewModel.dailyBookReadings.collectAsState()
+    val totalAnnotationsCount by viewModel.totalAnnotationCount.collectAsState()
     val readerSettings by viewModel.readerSettings.collectAsState()
     val viewMode by viewModel.libraryViewMode.collectAsState()
     val sortMode by viewModel.librarySortMode.collectAsState()
@@ -537,6 +543,7 @@ private fun ReaderAppRoot(
         listOf(
             GlassNavItem("home", "主页", Icons.Outlined.Home, Icons.Rounded.Home),
             GlassNavItem("library", "书库", Icons.AutoMirrored.Outlined.LibraryBooks, Icons.AutoMirrored.Rounded.LibraryBooks),
+            GlassNavItem("stats", "统计", Icons.Outlined.BarChart, Icons.Rounded.BarChart),
             GlassNavItem("search", "搜索", Icons.Outlined.Search, Icons.Rounded.Search),
         )
     }
@@ -725,6 +732,17 @@ private fun ReaderAppRoot(
                                     onDeleteBooks = { viewModel.deleteBooks(it) },
                                     onReorderManualBooks = { from, to -> viewModel.reorderManualBooks(from, to) },
                                     onCommitManualOrder = { ids -> viewModel.commitManualBookOrder(ids) },
+                                )
+                                2 -> StatsScreen(
+                                    books = allBooks,
+                                    dailyReadings = dailyReadings,
+                                    dailyBookReadings = dailyBookReadings,
+                                    totalAnnotationsCount = totalAnnotationsCount,
+                                    onOpenBook = { openBookWithMorph(it) },
+                                    onOpenSettingsClick = { anchor ->
+                                        homeSettingsAnchor = anchor
+                                        showHomeSettingsSheet = true
+                                    },
                                 )
                                 else -> SearchScreen(
                                     books = allBooks,

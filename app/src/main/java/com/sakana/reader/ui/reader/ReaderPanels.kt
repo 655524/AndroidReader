@@ -135,6 +135,7 @@ import com.sakana.reader.data.model.HighlightColor
 import com.sakana.reader.data.model.PageTurnMode
 import com.sakana.reader.data.model.ReaderPresetTheme
 import com.sakana.reader.data.model.ReaderSettings
+import com.sakana.reader.data.model.resolveBuiltInFont
 import com.sakana.reader.ui.components.LiquidGlassSurface
 import com.sakana.reader.ui.theme.ReaderTheme
 import com.kyant.backdrop.Backdrop
@@ -447,13 +448,6 @@ fun ReaderMorphGlassControl(
     val buttonPressScale = rememberApplePressScale(buttonInteraction, pressedScale = 0.90f)
     val latestPressScale = rememberUpdatedState(buttonPressScale)
 
-    val isCustomizedFromPreset = remember(settings) {
-        settings.fontFamilyId != settings.presetTheme.defaultFontId ||
-            settings.boldText != settings.presetTheme.defaultBold ||
-            kotlin.math.abs(settings.lineHeight - settings.presetTheme.defaultLineHeight) > 0.03f ||
-            kotlin.math.abs(settings.fontSizeSp - 18f) > 0.5f
-    }
-
     val quickShape = remember { RoundedCornerShape(28.dp) }
     val themeShape = remember { RoundedCornerShape(34.dp) }
 
@@ -720,7 +714,6 @@ fun ReaderMorphGlassControl(
                                     ReaderThemeAndSettingsCardContent(
                                         settings = settings,
                                         resolvedDark = resolvedDark,
-                                        isCustomizedFromPreset = isCustomizedFromPreset,
                                         inlineSubPanel = inlineSubPanel,
                                         onToggleInlineSubPanel = { target ->
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1019,7 +1012,6 @@ private fun QuickPopoverListRow(
 private fun ReaderThemeAndSettingsCardContent(
     settings: ReaderSettings,
     resolvedDark: Boolean,
-    isCustomizedFromPreset: Boolean,
     inlineSubPanel: Int,
     onToggleInlineSubPanel: (Int) -> Unit,
     onClose: () -> Unit,
@@ -1309,7 +1301,8 @@ private fun ReaderThemeAndSettingsCardContent(
             )
         }
 
-        // 4. 6 Preset Theme Cards in 3x2 Grid (原始 / 安静 / 纸质 / 粗体 / 平静 / 专注)
+        // 4. 6 Pure-Background Theme Cards in 3x2 Grid (原始 / 安静 / 纸质 / 护眼 / 平静 / 专注)
+        // Switching theme ONLY changes page background/color palette without modifying font or typography!
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ReaderPresetTheme.entries.chunked(3).forEach { rowItems ->
                 Row(
@@ -1327,11 +1320,6 @@ private fun ReaderThemeAndSettingsCardContent(
                             animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
                             label = "preset_card_sel"
                         )
-                        val cardFontFamily = when (theme.defaultFontId) {
-                            "serif" -> FontFamily.Serif
-                            "mono_serif" -> FontFamily.Monospace
-                            else -> FontFamily.SansSerif
-                        }
                         val cardShape = RoundedCornerShape(18.dp)
 
                         Box(
@@ -1354,14 +1342,14 @@ private fun ReaderThemeAndSettingsCardContent(
                                 }
                         ) {
                             if (selected) {
-                                Text(
-                                    text = if (isCustomizedFromPreset) "*" else "·",
-                                    color = previewFg.copy(alpha = 0.85f),
-                                    fontSize = if (isCustomizedFromPreset) 16.sp else 20.sp,
-                                    fontWeight = FontWeight.Bold,
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "当前主题",
+                                    tint = previewFg.copy(alpha = 0.82f),
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(top = 4.dp, end = 9.dp)
+                                        .padding(top = 7.dp, end = 7.dp)
+                                        .size(14.dp)
                                 )
                             }
                             Column(
@@ -1374,8 +1362,7 @@ private fun ReaderThemeAndSettingsCardContent(
                                         withStyle(
                                             SpanStyle(
                                                 fontSize = 23.sp,
-                                                fontWeight = if (theme.defaultBold) FontWeight.Bold else FontWeight.Medium,
-                                                fontFamily = cardFontFamily,
+                                                fontWeight = if (settings.boldText) FontWeight.Bold else FontWeight.Medium,
                                             )
                                         ) {
                                             append("大")
@@ -1383,8 +1370,7 @@ private fun ReaderThemeAndSettingsCardContent(
                                         withStyle(
                                             SpanStyle(
                                                 fontSize = 18.sp,
-                                                fontWeight = if (theme.defaultBold) FontWeight.Bold else FontWeight.Normal,
-                                                fontFamily = cardFontFamily,
+                                                fontWeight = if (settings.boldText) FontWeight.Bold else FontWeight.Normal,
                                             )
                                         ) {
                                             append("小")
@@ -1395,7 +1381,7 @@ private fun ReaderThemeAndSettingsCardContent(
                                 )
                                 Text(
                                     text = theme.displayName,
-                                    color = previewFg.copy(alpha = 0.72f),
+                                    color = previewFg.copy(alpha = 0.74f),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1
@@ -1558,48 +1544,68 @@ private fun ReaderCustomizeCardContent(
                 }
             }
 
+            val resolvedActiveBuiltInId = remember(settings.fontFamilyId, customFonts) {
+                if (customFonts.any { it.id == settings.fontFamilyId }) null
+                else resolveBuiltInFont(settings.fontFamilyId).id
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(BuiltInFonts) { f ->
-                    val selected = settings.fontFamilyId == f.id
-                    Box(
+                items(BuiltInFonts, key = { it.id }) { f ->
+                    val selected = resolvedActiveBuiltInId == f.id
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(13.dp))
                             .background(if (selected) colors.accentBlue else glassChipBg)
                             .border(
                                 width = if (selected) 0.dp else 0.7.dp,
                                 color = if (selected) Color.Transparent else glassChipBorder,
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(13.dp)
                             )
                             .clickable { onUpdateSettings { it.copy(fontFamilyId = f.id) } }
-                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = f.name,
                             color = if (selected) Color.White else colors.labelPrimary,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = f.category,
+                            color = if (selected) Color.White.copy(alpha = 0.80f) else colors.labelSecondary,
+                            fontSize = 10.sp,
+                            maxLines = 1,
                         )
                     }
                 }
-                items(customFonts) { cf ->
+                items(customFonts, key = { it.id }) { cf ->
                     val selected = settings.fontFamilyId == cf.id
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(13.dp))
                             .background(if (selected) colors.accentBlue else glassChipBg)
                             .border(
                                 width = if (selected) 0.dp else 0.7.dp,
                                 color = if (selected) Color.Transparent else glassChipBorder,
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(13.dp)
                             )
                             .clickable { onUpdateSettings { it.copy(fontFamilyId = cf.id) } }
-                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = cf.name,
                             color = if (selected) Color.White else colors.labelPrimary,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "自导入",
+                            color = if (selected) Color.White.copy(alpha = 0.80f) else colors.labelSecondary,
+                            fontSize = 10.sp,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -1652,11 +1658,18 @@ private fun ReaderCustomizeCardContent(
                 onChange = { v -> onUpdateSettings { it.copy(wordSpacingEm = v) } }
             )
             SliderSettingRow(
-                label = "页边距",
+                label = "左右边距",
                 valueText = "${settings.marginHorizontalDp.roundToInt()} dp",
                 value = settings.marginHorizontalDp,
                 range = 8f..48f,
                 onChange = { v -> onUpdateSettings { it.copy(marginHorizontalDp = v) } }
+            )
+            SliderSettingRow(
+                label = "上下边距",
+                valueText = "${settings.marginVerticalDp.roundToInt()} dp",
+                value = settings.marginVerticalDp,
+                range = 0f..64f,
+                onChange = { v -> onUpdateSettings { it.copy(marginVerticalDp = v) } }
             )
 
             // Page Turn Mode draggable Liquid Glass segmented bar + active mode description
@@ -1733,7 +1746,7 @@ private fun ReaderCustomizeCardContent(
                 onChange = { v -> onUpdateSettings { it.copy(lineGuideDimAlpha = v) } }
             )
 
-            // Reset typography & brightness button
+            // Reset typography & brightness button (keeps current background color theme untouched!)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1741,17 +1754,21 @@ private fun ReaderCustomizeCardContent(
                     .background(glassChipBg)
                     .border(0.7.dp, glassChipBorder, CircleShape)
                     .clickable {
-                        onApplyPreset(settings.presetTheme)
                         onUpdateSettings {
                             it.copy(
+                                fontFamilyId = "serif",
+                                boldText = false,
+                                justifyText = true,
                                 fontSizeSp = 18f,
+                                lineHeight = 1.65f,
                                 letterSpacingEm = 0.02f,
                                 wordSpacingEm = 0f,
                                 marginHorizontalDp = 22f,
+                                marginVerticalDp = 18f,
                                 brightnessOverride = -1f,
                             )
                         }
-                        onShowMessage("已恢复当前主题默认排版与系统亮度")
+                        onShowMessage("已恢复默认排版与系统亮度")
                     }
                     .padding(vertical = 11.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -1759,7 +1776,7 @@ private fun ReaderCustomizeCardContent(
             ) {
                 Icon(Icons.Rounded.RestartAlt, null, tint = colors.labelSecondary, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("还原主题默认排版与系统亮度", color = colors.labelSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("还原默认排版与系统亮度", color = colors.labelSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
         }
     }

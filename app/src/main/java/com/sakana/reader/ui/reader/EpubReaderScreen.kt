@@ -21,6 +21,7 @@ import android.view.RoundedCorner
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -150,9 +151,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -227,6 +230,8 @@ fun EpubReaderScreen(
     }
     ActiveReadingTracker(
         bookId = book.id,
+        bookTitle = book.title,
+        coverColorArgb = book.dominantColorArgb,
         lastInteractionElapsedMs = lastInteractionElapsedMs,
         repo = repo,
         onGoalCrossed = {
@@ -254,6 +259,11 @@ fun EpubReaderScreen(
     var currentPageInChapter by remember(book.id) { mutableIntStateOf(book.currentPage) }
     var totalPagesInChapter by remember(book.id) { mutableIntStateOf(1) }
     var scrollFraction by remember(book.id) { mutableFloatStateOf(book.scrollFraction) }
+    var currentChapterWordCount by remember(book.id) { mutableIntStateOf(0) }
+    val countedPagesInSession = remember(book.id) { HashSet<Pair<Int, Int>>() }
+    var trackedWordChapter by remember(book.id) { mutableIntStateOf(book.currentChapterIndex) }
+    var trackedWordPage by remember(book.id) { mutableIntStateOf(book.currentPage) }
+    var pageDwellStartElapsedMs by remember(book.id) { mutableStateOf(SystemClock.elapsedRealtime()) }
 
     var pendingInitialPage by remember(book.id) { mutableIntStateOf(book.currentPage) }
     var pendingInitialFraction by remember(book.id) { mutableFloatStateOf(book.scrollFraction) }
@@ -406,6 +416,8 @@ fun EpubReaderScreen(
     val latestResolvedDark by rememberUpdatedState(resolvedDark)
     val latestIsLandscape by rememberUpdatedState(isLandscape)
     val latestCustomFonts by rememberUpdatedState(customFonts)
+    val customFontsRef = remember { AtomicReference<List<CustomFontItem>>(customFonts) }
+    customFontsRef.set(customFonts)
     val isReaderUiOpen = showChrome || menuStage != ReaderMenuStage.BUTTON || showTocSheet || showSearchSheet ||
         editingAnnotation != null || creatingNoteForText != null || footnotePopupText != null
     val latestReaderUiOpen by rememberUpdatedState(isReaderUiOpen)
@@ -455,6 +467,51 @@ fun EpubReaderScreen(
     val latestPageIdx by rememberUpdatedState(currentPageInChapter)
     val latestScrollFrac by rememberUpdatedState(scrollFraction)
     val latestOverallPct by rememberUpdatedState(overallProgressPercent)
+    val latestChapterWords by rememberUpdatedState(currentChapterWordCount)
+    val latestTotalPagesInCh by rememberUpdatedState(totalPagesInChapter)
+
+    // Accurate forward-reading word-count tracker for the Statistics tab ("累计字数"):
+    // Credits words of the page just finished whenever the reader advances forward after >= 1.2s dwell,
+    // deduplicated per (chapter, page) in this session so flipping back/forth or scrubbing never inflates counts.
+    LaunchedEffect(currentChapterIndex, currentPageInChapter) {
+        val now = SystemClock.elapsedRealtime()
+        val prevCh = trackedWordChapter
+        val prevPg = trackedWordPage
+        val curCh = currentChapterIndex
+        val curPg = currentPageInChapter
+        if (curCh != prevCh || curPg != prevPg) {
+            val dwellMs = now - pageDwellStartElapsedMs
+            val movedForward = (curCh == prevCh && curPg > prevPg) || (curCh == prevCh + 1 && curPg <= 1)
+            val chWords = currentChapterWordCount
+            val chPages = totalPagesInChapter.coerceAtLeast(1)
+            if (movedForward && dwellMs >= 1_200L && chWords > 0) {
+                val pagesRead = if (curCh == prevCh) (curPg - prevPg).coerceAtMost(2) else 1
+                var creditWords = 0
+                val wordsPerPage = (chWords / chPages).coerceIn(15, 2500)
+                for (step in 0 until pagesRead) {
+                    val key = prevCh to (prevPg + step)
+                    if (countedPagesInSession.add(key)) {
+                        creditWords += wordsPerPage
+                    }
+                }
+                if (creditWords > 0) {
+                    appScope?.launch {
+                        runCatching {
+                            repo.recordReadingWords(
+                                deltaWords = creditWords,
+                                bookId = book.id,
+                                bookTitle = book.title,
+                                coverColorArgb = book.dominantColorArgb,
+                            )
+                        }
+                    }
+                }
+            }
+            trackedWordChapter = curCh
+            trackedWordPage = curPg
+            pageDwellStartElapsedMs = now
+        }
+    }
 
     LaunchedEffect(currentChapterIndex, currentPageInChapter, overallProgressPercent) {
         delay(500)
@@ -474,6 +531,12 @@ fun EpubReaderScreen(
             val pg = latestPageIdx
             val frac = latestScrollFrac
             val pct = latestOverallPct
+            val dwellMs = SystemClock.elapsedRealtime() - pageDwellStartElapsedMs
+            val chWords = latestChapterWords
+            val chPages = latestTotalPagesInCh.coerceAtLeast(1)
+            val finalWordsCredit = if (dwellMs >= 8_000L && chWords > 0 && countedPagesInSession.add(ch to pg)) {
+                (chWords / chPages).coerceIn(15, 2500)
+            } else 0
             appScope?.launch {
                 runCatching {
                     repo.updateReadingProgress(
@@ -483,6 +546,14 @@ fun EpubReaderScreen(
                         scrollFraction = frac,
                         progressPercent = pct,
                     )
+                    if (finalWordsCredit > 0) {
+                        repo.recordReadingWords(
+                            deltaWords = finalWordsCredit,
+                            bookId = book.id,
+                            bookTitle = book.title,
+                            coverColorArgb = book.dominantColorArgb,
+                        )
+                    }
                 }
             }
         }
@@ -812,6 +883,7 @@ fun EpubReaderScreen(
             twoColumnLandscape = targetSettings.twoColumnLandscape,
             isLandscape = targetLandscape,
             marginHorizontalPx = targetSettings.marginHorizontalDp.roundToInt().coerceIn(8, 52),
+            marginVerticalPx = targetSettings.marginVerticalDp.roundToInt().coerceIn(0, 64),
             hasPrevChapter = currentChapterIndex > 0,
             hasNextChapter = currentChapterIndex < m.chapters.lastIndex,
             annotations = chapterAnns,
@@ -842,6 +914,7 @@ fun EpubReaderScreen(
         settings.letterSpacingEm,
         settings.wordSpacingEm,
         settings.marginHorizontalDp,
+        settings.marginVerticalDp,
         settings.justifyText,
         settings.twoColumnLandscape,
     ) {
@@ -855,6 +928,7 @@ fun EpubReaderScreen(
             settings.letterSpacingEm,
             settings.wordSpacingEm,
             settings.marginHorizontalDp,
+            settings.marginVerticalDp,
             settings.justifyText,
             settings.twoColumnLandscape,
         )
@@ -1060,6 +1134,13 @@ fun EpubReaderScreen(
                                         }
 
                                         @JavascriptInterface
+                                        fun onChapterWordCount(wordCount: Int) {
+                                            post {
+                                                currentChapterWordCount = wordCount.coerceAtLeast(0)
+                                            }
+                                        }
+
+                                        @JavascriptInterface
                                         fun onFrameCommitted(token: Int) {
                                             post {
                                                 frameCommitWaiters.remove(token)?.complete(Unit)
@@ -1234,6 +1315,50 @@ fun EpubReaderScreen(
                                 )
 
                                 webViewClient = object : WebViewClient() {
+                                    override fun shouldInterceptRequest(
+                                        view: WebView?,
+                                        request: WebResourceRequest?
+                                    ): WebResourceResponse? {
+                                        val uri = request?.url
+                                        if (uri != null && uri.host == "sakana-fonts.local") {
+                                            val segs = uri.pathSegments
+                                            val corsHeaders = mapOf(
+                                                "Access-Control-Allow-Origin" to "*",
+                                                "Cache-Control" to "public, max-age=31536000",
+                                            )
+                                            if (segs.size >= 2 && segs[0] == "bundled") {
+                                                val fileName = segs[1]
+                                                if (!fileName.contains("..") && !fileName.contains("/")) {
+                                                    val stream = runCatching { ctx.assets.open("fonts/$fileName") }.getOrNull()
+                                                    if (stream != null) {
+                                                        val mime = when {
+                                                            fileName.endsWith(".woff2", true) -> "font/woff2"
+                                                            fileName.endsWith(".otf", true) -> "font/otf"
+                                                            else -> "font/ttf"
+                                                        }
+                                                        return WebResourceResponse(mime, null, 200, "OK", corsHeaders, stream)
+                                                    }
+                                                }
+                                            } else if (segs.size >= 2 && segs[0] == "custom") {
+                                                val fontId = segs[1]
+                                                val cf = customFontsRef.get().firstOrNull { it.id == fontId }
+                                                val file = cf?.let { File(it.filePath) }
+                                                if (file != null && file.exists() && file.isFile) {
+                                                    val stream = runCatching { FileInputStream(file) }.getOrNull()
+                                                    if (stream != null) {
+                                                        val mime = when {
+                                                            file.name.endsWith(".woff2", true) -> "font/woff2"
+                                                            file.name.endsWith(".otf", true) -> "font/otf"
+                                                            else -> "font/ttf"
+                                                        }
+                                                        return WebResourceResponse(mime, null, 200, "OK", corsHeaders, stream)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        return super.shouldInterceptRequest(view, request)
+                                    }
+
                                     override fun shouldOverrideUrlLoading(
                                         view: WebView?,
                                         request: WebResourceRequest?

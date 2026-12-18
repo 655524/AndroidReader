@@ -1,12 +1,12 @@
 package com.sakana.reader.ui.reader
 
 import com.sakana.reader.data.local.AnnotationEntity
-import com.sakana.reader.data.model.BuiltInFonts
 import com.sakana.reader.data.model.CustomFontItem
 import com.sakana.reader.data.model.EpubLayoutMode
 import com.sakana.reader.data.model.HighlightColor
 import com.sakana.reader.data.model.PageTurnMode
 import com.sakana.reader.data.model.ReaderSettings
+import com.sakana.reader.data.model.resolveBuiltInFont
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -32,22 +32,43 @@ object EpubWebBridge {
         val sec = settings.presetTheme.secondaryHex(isDark)
 
         val customFont = customFonts.firstOrNull { it.id == settings.fontFamilyId }
-        val fontFaceRule = if (customFont != null && File(customFont.filePath).exists()) {
-            """
-            @font-face {
-                font-family: 'SakanaCustomFont';
-                src: url('file://${customFont.filePath}');
-                font-weight: normal;
-                font-style: normal;
+        val builtInFont = resolveBuiltInFont(settings.fontFamilyId)
+        val fontFaceRule = when {
+            customFont != null && File(customFont.filePath).exists() -> {
+                val lowerPath = customFont.filePath.lowercase()
+                val fmtHint = when {
+                    lowerPath.endsWith(".woff2") -> " format('woff2')"
+                    lowerPath.endsWith(".otf") -> " format('opentype')"
+                    else -> " format('truetype')"
+                }
+                """
+                @font-face {
+                    font-family: 'SakanaCustomFont';
+                    src: url('https://sakana-fonts.local/custom/${customFont.id}')$fmtHint;
+                    font-style: normal;
+                    font-display: swap;
+                }
+                """.trimIndent()
             }
-            """.trimIndent()
-        } else ""
+            builtInFont.assetFileName != null -> {
+                val weightDecl = if (builtInFont.isVariableWeight) "font-weight: 100 900;" else ""
+                """
+                @font-face {
+                    font-family: 'SakanaBundled_${builtInFont.id}';
+                    src: url('https://sakana-fonts.local/bundled/${builtInFont.assetFileName}') format('woff2');
+                    $weightDecl
+                    font-style: normal;
+                    font-display: swap;
+                }
+                """.trimIndent()
+            }
+            else -> ""
+        }
 
         val fontFamilyCss = if (customFont != null) {
-            "'SakanaCustomFont', serif"
+            "'SakanaCustomFont', 'Noto Serif CJK SC', serif"
         } else {
-            BuiltInFonts.firstOrNull { it.id == settings.fontFamilyId }?.cssFontFamily
-                ?: BuiltInFonts.first().cssFontFamily
+            builtInFont.cssFontFamily
         }
 
         if (layoutMode == EpubLayoutMode.FIXED) {
@@ -77,7 +98,7 @@ object EpubWebBridge {
 
         val isVertical = settings.pageTurnMode == PageTurnMode.VERTICAL_SCROLL
         val padH = settings.marginHorizontalDp.toInt().coerceIn(8, 52)
-        val padV = 18
+        val padV = settings.marginVerticalDp.toInt().coerceIn(0, 64)
         val weight = if (settings.boldText) "600" else "400"
         val align = if (settings.justifyText) "justify" else "left"
 
@@ -96,7 +117,7 @@ object EpubWebBridge {
             }
             body {
                 margin: 0 !important;
-                padding: ${padV}px ${padH}px 64px ${padH}px !important;
+                padding: ${padV}px ${padH}px ${padV + 48}px ${padH}px !important;
                 border: 0 !important;
                 box-sizing: border-box !important;
                 width: 100% !important;
@@ -280,6 +301,7 @@ object EpubWebBridge {
         twoColumnLandscape: Boolean,
         isLandscape: Boolean,
         marginHorizontalPx: Int,
+        marginVerticalPx: Int,
         hasPrevChapter: Boolean,
         hasNextChapter: Boolean,
         annotations: List<AnnotationEntity>,
@@ -341,6 +363,7 @@ object EpubWebBridge {
             window.__sakanaFixed = $isFixedLayout;
             window.__sakanaTwoCol = $useTwoCol;
             window.__sakanaPadH = $marginHorizontalPx;
+            window.__sakanaPadV = $marginVerticalPx;
             window.__sakanaPage = 0;
             window.__sakanaTotalPages = 1;
 
@@ -390,6 +413,8 @@ object EpubWebBridge {
                     document.body.style.removeProperty('height');
                     document.body.style.removeProperty('padding-left');
                     document.body.style.removeProperty('padding-right');
+                    document.body.style.removeProperty('padding-top');
+                    document.body.style.removeProperty('padding-bottom');
                     document.body.style.removeProperty('margin');
                     document.body.style.removeProperty('column-width');
                     document.body.style.removeProperty('-webkit-column-width');
@@ -431,6 +456,7 @@ object EpubWebBridge {
                 var vw = Math.round(window.innerWidth || document.documentElement.clientWidth || 360);
                 var vh = Math.round(window.innerHeight || document.documentElement.clientHeight || 640);
                 var padH = Math.round(window.__sakanaPadH || 22);
+                var padV = Math.round(typeof window.__sakanaPadV === 'number' ? window.__sakanaPadV : 18);
                 var gap = padH * 2;
                 var colW = window.__sakanaTwoCol
                     ? Math.max(120, Math.floor((vw - padH * 2 - gap) / 2))
@@ -442,6 +468,8 @@ object EpubWebBridge {
                 document.body.style.setProperty('height', vh + 'px', 'important');
                 document.body.style.setProperty('padding-left', padH + 'px', 'important');
                 document.body.style.setProperty('padding-right', padH + 'px', 'important');
+                document.body.style.setProperty('padding-top', padV + 'px', 'important');
+                document.body.style.setProperty('padding-bottom', padV + 'px', 'important');
                 document.body.style.setProperty('margin', '0px', 'important');
                 document.body.style.setProperty('column-width', colW + 'px', 'important');
                 document.body.style.setProperty('-webkit-column-width', colW + 'px', 'important');
@@ -1079,7 +1107,25 @@ object EpubWebBridge {
                 }, false);
             }
 
+            window.__sakanaMeasureChapterWords = function() {
+                try {
+                    var col = window.__sakanaCollectTextNodes();
+                    var txt = col && col.fullText ? col.fullText : '';
+                    if (!txt.length) return 0;
+                    var cjk = txt.match(/[\u3400-\u9FFF\uF900-\uFAFF]/g);
+                    var latin = txt.match(/[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?/g);
+                    return (cjk ? cjk.length : 0) + (latin ? latin.length : 0);
+                } catch (e) {
+                    return 0;
+                }
+            };
+
             window.__sakanaApplyHighlights($annJson);
+            if (window.SakanaBridge && SakanaBridge.onChapterWordCount) {
+                try {
+                    SakanaBridge.onChapterWordCount(window.__sakanaMeasureChapterWords());
+                } catch (e) {}
+            }
             requestAnimationFrame(function() {
                 setTimeout(function() {
                     window.__sakanaComputePagination();
@@ -1096,6 +1142,24 @@ object EpubWebBridge {
                         window.__sakanaGoToPage($initialPage);
                     } else if ($initialScrollFraction > 0.01) {
                         window.__sakanaGoToFraction($initialScrollFraction);
+                    }
+                    // Recalculate exact pagination once bundled/custom WOFF2 font finishes async decode!
+                    if (document.fonts && document.fonts.ready) {
+                        var expectedFontCss = document.getElementById('sakana-reader-style') ? document.getElementById('sakana-reader-style').innerHTML.length : 0;
+                        document.fonts.ready.then(function() {
+                            setTimeout(function() {
+                                var curSt = document.getElementById('sakana-reader-style');
+                                if (!curSt || curSt.innerHTML.length !== expectedFontCss) return;
+                                var prevTotal = Math.max(1, window.__sakanaTotalPages || 1);
+                                var prevPage = window.__sakanaPage || 0;
+                                var prevFrac = prevTotal <= 1 ? 0 : (prevPage / (prevTotal - 1));
+                                window.__sakanaComputePagination();
+                                if (!window.__sakanaVertical && window.__sakanaTotalPages > 1 && prevPage > 0) {
+                                    var mapped = Math.round(prevFrac * (window.__sakanaTotalPages - 1));
+                                    window.__sakanaGoToPage(Math.min(mapped, window.__sakanaTotalPages - 1));
+                                }
+                            }, 35);
+                        });
                     }
                 }, 80);
             });

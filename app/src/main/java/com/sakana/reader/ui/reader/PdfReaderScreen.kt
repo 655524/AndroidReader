@@ -233,6 +233,8 @@ fun PdfReaderScreen(
     }
     ActiveReadingTracker(
         bookId = book.id,
+        bookTitle = book.title,
+        coverColorArgb = book.dominantColorArgb,
         lastInteractionElapsedMs = lastInteractionElapsedMs,
         repo = repo,
         onGoalCrossed = {

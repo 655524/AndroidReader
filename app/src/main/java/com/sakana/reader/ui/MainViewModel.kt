@@ -8,6 +8,8 @@ import com.sakana.reader.ReaderApplication
 import com.sakana.reader.data.local.BookCollectionCrossRef
 import com.sakana.reader.data.local.BookEntity
 import com.sakana.reader.data.local.CollectionEntity
+import com.sakana.reader.data.local.DailyBookReadingEntity
+import com.sakana.reader.data.local.DailyReadingEntity
 import com.sakana.reader.data.model.AppearanceMode
 import com.sakana.reader.data.model.BookFormat
 import com.sakana.reader.data.model.CustomFontItem
@@ -46,6 +48,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val statsSummary: StateFlow<ReadingStatsSummary> = repo.readingStatsSummary
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ReadingStatsSummary())
+
+    val dailyReadings: StateFlow<List<DailyReadingEntity>> = repo.dailyReadings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val dailyBookReadings: StateFlow<List<DailyBookReadingEntity>> = repo.dailyBookReadings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val totalAnnotationCount: StateFlow<Int> = repo.totalAnnotationCount
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val readerSettings: StateFlow<ReaderSettings> = prefs.readerSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ReaderSettings())
