@@ -131,6 +131,7 @@ import com.sakana.reader.data.model.PageTurnMode
 import com.sakana.reader.data.model.ReaderPresetTheme
 import com.sakana.reader.data.model.ReaderSettings
 import com.sakana.reader.data.model.ReadingJumpPoint
+import com.sakana.reader.data.model.TapZoneAction
 import com.sakana.reader.data.repository.BookRepository
 import com.sakana.reader.engine.EpubEngine
 import com.sakana.reader.ui.components.AppleSlimSlider
@@ -176,6 +177,7 @@ fun EpubReaderScreen(
     onImportFont: () -> Unit,
     onShowMessage: (String) -> Unit,
     suppressSystemBarHide: Boolean = false,
+    onRegisterVolumeKeyHandler: (((Boolean) -> Boolean)?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -282,6 +284,7 @@ fun EpubReaderScreen(
     var showTocSheet by remember { mutableStateOf(false) }
     var tocInitialTab by remember { mutableIntStateOf(0) }
     var showSearchSheet by remember { mutableStateOf(false) }
+    var showTapZoneSheet by remember { mutableStateOf(false) }
     var bookmarkToastText by remember { mutableStateOf<String?>(null) }
     var bookmarkToastNonce by remember { mutableIntStateOf(0) }
 
@@ -293,7 +296,7 @@ fun EpubReaderScreen(
     }
 
     // Immersive full-screen status bar hiding while reading cleanly (restores on chrome/sheet or exit!)
-    val showSystemTopBar = suppressSystemBarHide || showChrome || menuStage != ReaderMenuStage.BUTTON || showTocSheet || showSearchSheet
+    val showSystemTopBar = suppressSystemBarHide || showChrome || menuStage != ReaderMenuStage.BUTTON || showTocSheet || showSearchSheet || showTapZoneSheet
     DisposableEffect(showSystemTopBar, resolvedDark) {
         val window = (context as? Activity)?.window
         if (window != null) {
@@ -397,6 +400,7 @@ fun EpubReaderScreen(
             creatingNoteForText != null -> creatingNoteForText = null
             editingAnnotation != null -> editingAnnotation = null
             showSearchSheet -> showSearchSheet = false
+            showTapZoneSheet -> showTapZoneSheet = false
             showTocSheet -> showTocSheet = false
             menuStage == ReaderMenuStage.CUSTOMIZE -> menuStage = ReaderMenuStage.THEME_SETTINGS
             menuStage != ReaderMenuStage.BUTTON -> menuStage = ReaderMenuStage.BUTTON
@@ -418,7 +422,7 @@ fun EpubReaderScreen(
     val latestCustomFonts by rememberUpdatedState(customFonts)
     val customFontsRef = remember { AtomicReference<List<CustomFontItem>>(customFonts) }
     customFontsRef.set(customFonts)
-    val isReaderUiOpen = showChrome || menuStage != ReaderMenuStage.BUTTON || showTocSheet || showSearchSheet ||
+    val isReaderUiOpen = showChrome || menuStage != ReaderMenuStage.BUTTON || showTocSheet || showSearchSheet || showTapZoneSheet ||
         editingAnnotation != null || creatingNoteForText != null || footnotePopupText != null
     val latestReaderUiOpen by rememberUpdatedState(isReaderUiOpen)
 
@@ -972,6 +976,42 @@ fun EpubReaderScreen(
         wv.evaluateJavascript("if(window.__sakanaApplyHighlights) window.__sakanaApplyHighlights($arr);", null)
     }
 
+    // Register hardware volume-key page turning while reading (automatically yields when menus/sheets/selection are open!)
+    val volumeKeyCanTurn = settings.volumeKeyPaging && !isReaderUiOpen && selectedText == null
+    DisposableEffect(volumeKeyCanTurn, settings.volumeKeyInvert) {
+        if (volumeKeyCanTurn) {
+            onRegisterVolumeKeyHandler { isVolumeUp ->
+                markReaderActive()
+                val forward = if (latestSettings.volumeKeyInvert) isVolumeUp else !isVolumeUp
+                val mode = latestSettings.pageTurnMode
+                val isFixed = latestMetadata?.layoutMode == EpubLayoutMode.FIXED
+                if (mode == PageTurnMode.VERTICAL_SCROLL) {
+                    val sign = if (forward) "" else "-"
+                    webViewRef?.evaluateJavascript(
+                        "window.scrollBy({top: ${sign}(window.innerHeight * 0.82), behavior: 'smooth'});",
+                        null
+                    )
+                } else if (!isFixed) {
+                    performPageAdvance(forward = forward, touchY = 0.55f)
+                } else {
+                    val m = latestMetadata
+                    if (m != null) {
+                        val nextIdx = if (forward) currentChapterIndex + 1 else currentChapterIndex - 1
+                        if (nextIdx in m.chapters.indices) {
+                            loadChapterInWebView(nextIdx, 0, 0f)
+                        }
+                    }
+                }
+                true
+            }
+        } else {
+            onRegisterVolumeKeyHandler(null)
+        }
+        onDispose {
+            onRegisterVolumeKeyHandler(null)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             runCatching {
@@ -1162,19 +1202,53 @@ fun EpubReaderScreen(
 
                                                 val mode = latestSettings.pageTurnMode
                                                 val isFixed = latestMetadata?.layoutMode == EpubLayoutMode.FIXED
-                                                if (mode == PageTurnMode.VERTICAL_SCROLL || isFixed) {
-                                                    toggleChromeWithLiquidGlass()
+                                                val action = latestSettings.resolveTapAction(ratioX, ratioY)
+                                                if (mode == PageTurnMode.VERTICAL_SCROLL) {
+                                                    when (action) {
+                                                        TapZoneAction.TOGGLE_MENU -> toggleChromeWithLiquidGlass()
+                                                        TapZoneAction.PREV_PAGE -> {
+                                                            evaluateJavascript(
+                                                                "window.scrollBy({top: -(window.innerHeight * 0.82), behavior: 'smooth'});",
+                                                                null
+                                                            )
+                                                        }
+                                                        TapZoneAction.NEXT_PAGE -> {
+                                                            evaluateJavascript(
+                                                                "window.scrollBy({top: (window.innerHeight * 0.82), behavior: 'smooth'});",
+                                                                null
+                                                            )
+                                                        }
+                                                        TapZoneAction.NONE -> Unit
+                                                    }
+                                                } else if (isFixed) {
+                                                    when (action) {
+                                                        TapZoneAction.TOGGLE_MENU -> toggleChromeWithLiquidGlass()
+                                                        TapZoneAction.PREV_PAGE -> {
+                                                            val m = latestMetadata
+                                                            if (m != null && currentChapterIndex > 0) {
+                                                                loadChapterInWebView(currentChapterIndex - 1, 0, 0f)
+                                                            }
+                                                        }
+                                                        TapZoneAction.NEXT_PAGE -> {
+                                                            val m = latestMetadata
+                                                            if (m != null && currentChapterIndex < m.chapters.lastIndex) {
+                                                                loadChapterInWebView(currentChapterIndex + 1, 0, 0f)
+                                                            }
+                                                        }
+                                                        TapZoneAction.NONE -> Unit
+                                                    }
                                                 } else {
-                                                    when {
-                                                        ratioX < 0.26f -> {
+                                                    when (action) {
+                                                        TapZoneAction.PREV_PAGE -> {
                                                             performPageAdvance(forward = false, touchY = ratioY)
                                                         }
-                                                        ratioX > 0.74f -> {
+                                                        TapZoneAction.NEXT_PAGE -> {
                                                             performPageAdvance(forward = true, touchY = ratioY)
                                                         }
-                                                        else -> {
+                                                        TapZoneAction.TOGGLE_MENU -> {
                                                             toggleChromeWithLiquidGlass()
                                                         }
+                                                        TapZoneAction.NONE -> Unit
                                                     }
                                                 }
                                             }
@@ -2471,6 +2545,11 @@ fun EpubReaderScreen(
                 onApplyPreset = onApplyPreset,
                 onUpdateSettings = onUpdateSettings,
                 onImportFont = onImportFont,
+                onOpenTapZoneEditor = {
+                    menuStage = ReaderMenuStage.BUTTON
+                    showChrome = false
+                    showTapZoneSheet = true
+                },
                 onShowMessage = onShowMessage,
             )
         }
@@ -2578,6 +2657,17 @@ fun EpubReaderScreen(
                     )
                 },
                 onDismiss = { showSearchSheet = false }
+            )
+
+            TapZoneEditorSheet(
+                visible = showTapZoneSheet,
+                backdrop = activeChromeBackdrop,
+                zones = settings.tapZones,
+                onUpdateZones = { nextZones ->
+                    onUpdateSettings { it.copy(tapZones = nextZones) }
+                },
+                onDismiss = { showTapZoneSheet = false },
+                onShowMessage = onShowMessage,
             )
 
             // Soft Extra-Dim night reading veil (non-blocking; activates smoothly under 15% brightness)

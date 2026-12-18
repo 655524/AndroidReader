@@ -1,9 +1,14 @@
 package com.sakana.reader.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,12 +47,14 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.kyant.backdrop.Backdrop
@@ -84,7 +91,10 @@ import com.sakana.reader.data.local.BookEntity
 import com.sakana.reader.data.model.AppearanceMode
 import com.sakana.reader.data.model.CustomFontItem
 import com.sakana.reader.data.model.DayStreakStatus
+import com.sakana.reader.data.model.ReaderSettings
 import com.sakana.reader.data.model.ReadingStatsSummary
+import com.sakana.reader.data.model.TapZoneAction
+import com.sakana.reader.data.model.normalizeTapZones
 import com.sakana.reader.ui.components.BookCoverSnapshotBounds
 import com.sakana.reader.ui.components.BookCoverView
 import com.sakana.reader.ui.components.LiquidGlassCircleButton
@@ -93,6 +103,7 @@ import com.sakana.reader.ui.components.LocalBookCoverBoundsRegistry
 import com.sakana.reader.ui.components.LocalStableStatusBarTop
 import com.sakana.reader.ui.components.rememberAdaptiveCoverCardColors
 import com.sakana.reader.ui.components.rememberApplePressScale
+import com.sakana.reader.ui.reader.TapZonesMiniGridBadge
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -211,10 +222,11 @@ fun HomeScreen(
                         var settingsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
                         LiquidGlassCircleButton(
                             backdrop = null,
-                            icon = Icons.Rounded.Person,
-                            contentDescription = "个人与设置",
+                            icon = Icons.Rounded.Settings,
+                            contentDescription = "应用设置",
                             onClick = { onOpenSettingsClick(settingsAnchor) },
                             size = 40.dp,
+                            iconSize = 20.dp,
                             modifier = Modifier.onGloballyPositioned { coords ->
                                 val pos = coords.positionInRoot()
                                 settingsAnchor = AnchorBoundsPx(
@@ -1409,9 +1421,12 @@ fun HomeSettingsSheet(
     anchorBounds: AnchorBoundsPx?,
     backdrop: Backdrop?,
     appThemeMode: AppearanceMode,
+    readerSettings: ReaderSettings,
     customFonts: List<CustomFontItem>,
     onDismiss: () -> Unit,
     onChangeAppTheme: (AppearanceMode) -> Unit,
+    onUpdateReaderSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
+    onOpenTapZoneEditor: () -> Unit,
     onImportBooks: () -> Unit,
     onImportGuide: () -> Unit,
     onImportFont: () -> Unit,
@@ -1426,8 +1441,8 @@ fun HomeSettingsSheet(
         visible = visible,
         anchorBounds = anchorBounds,
         backdrop = backdrop,
-        expandedWidth = 326.dp,
-        expandedHeight = (336 + (customFonts.size.coerceAtMost(3) * 44)).dp,
+        expandedWidth = 330.dp,
+        expandedHeight = (486 + (if (readerSettings.volumeKeyPaging) 52 else 0) + (customFonts.size.coerceAtMost(3) * 44)).coerceAtMost(620).dp,
         expandedCornerRadius = 28.dp,
         onDismiss = onDismiss,
     ) {
@@ -1436,7 +1451,7 @@ fun HomeSettingsSheet(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(15.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
                 text = "偏好与外观",
@@ -1456,6 +1471,112 @@ fun HomeSettingsSheet(
                     fontSizeSp = 11.5f,
                     accentPill = true,
                 )
+            }
+
+            HorizontalDivider(color = glassDivider, thickness = 0.6.dp)
+
+            // Reading interaction controls: 9-zone tap editor + volume key paging
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("阅读翻页控制", color = colors.labelSecondary, fontSize = 13.sp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(glassChipBg)
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                        .clickable {
+                            onDismiss()
+                            onOpenTapZoneEditor()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.TouchApp,
+                            contentDescription = null,
+                            tint = colors.accentBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "点击区域划分（9 宫格）",
+                                color = colors.labelPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "自由指定各格翻页或呼出菜单",
+                                color = colors.labelSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TapZonesMiniGridBadge(zones = normalizeTapZones(readerSettings.tapZones))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.labelTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(glassChipBg)
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("音量键翻页", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = if (readerSettings.volumeKeyInvert) "音量+ 下一页 · 音量- 上一页" else "音量+ 上一页 · 音量- 下一页",
+                            color = colors.labelSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = readerSettings.volumeKeyPaging,
+                        onCheckedChange = { c -> onUpdateReaderSettings { it.copy(volumeKeyPaging = c) } }
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = readerSettings.volumeKeyPaging,
+                    enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+                    exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(glassChipBg)
+                            .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("反转音量键方向", color = colors.labelPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                        Switch(
+                            checked = readerSettings.volumeKeyInvert,
+                            onCheckedChange = { c -> onUpdateReaderSettings { it.copy(volumeKeyInvert = c) } }
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = glassDivider, thickness = 0.6.dp)

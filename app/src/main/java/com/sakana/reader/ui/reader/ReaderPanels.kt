@@ -53,8 +53,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.BrightnessLow
@@ -73,6 +76,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -135,6 +140,9 @@ import com.sakana.reader.data.model.HighlightColor
 import com.sakana.reader.data.model.PageTurnMode
 import com.sakana.reader.data.model.ReaderPresetTheme
 import com.sakana.reader.data.model.ReaderSettings
+import com.sakana.reader.data.model.TapZoneAction
+import com.sakana.reader.data.model.TapZonePreset
+import com.sakana.reader.data.model.normalizeTapZones
 import com.sakana.reader.data.model.resolveBuiltInFont
 import com.sakana.reader.ui.components.LiquidGlassSurface
 import com.sakana.reader.ui.theme.ReaderTheme
@@ -284,6 +292,7 @@ fun ReaderMorphGlassControl(
     onApplyPreset: (ReaderPresetTheme) -> Unit,
     onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onImportFont: () -> Unit,
+    onOpenTapZoneEditor: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -706,6 +715,7 @@ fun ReaderMorphGlassControl(
                                         onApplyPreset = onApplyPreset,
                                         onUpdateSettings = onUpdateSettings,
                                         onImportFont = onImportFont,
+                                        onOpenTapZoneEditor = onOpenTapZoneEditor,
                                         onShowMessage = onShowMessage,
                                     )
                                 }
@@ -1441,6 +1451,7 @@ private fun ReaderCustomizeCardContent(
     onApplyPreset: (ReaderPresetTheme) -> Unit,
     onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onImportFont: () -> Unit,
+    onOpenTapZoneEditor: () -> Unit = {},
     onShowMessage: (String) -> Unit,
 ) {
     val colors = ReaderTheme.colors
@@ -1699,6 +1710,78 @@ private fun ReaderCustomizeCardContent(
                     fontSizeSp = 11.5f,
                     itemHeight = 34.dp,
                     accentPill = true,
+                )
+            }
+
+            // Customizable 9-Zone Tap Grid + Volume Key Page Turning
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.56f))
+                    .border(
+                        0.7.dp,
+                        if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable(onClick = onOpenTapZoneEditor)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.TouchApp,
+                        contentDescription = null,
+                        tint = colors.accentBlue,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "点击区域划分（9 宫格）",
+                            color = colors.labelPrimary,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "自定义每格翻页或呼出菜单",
+                            color = colors.labelSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TapZonesMiniGridBadge(zones = normalizeTapZones(settings.tapZones))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            ToggleSettingRow(
+                label = "音量键翻页",
+                checked = settings.volumeKeyPaging,
+                onCheckedChange = { c -> onUpdateSettings { it.copy(volumeKeyPaging = c) } }
+            )
+            AnimatedVisibility(
+                visible = settings.volumeKeyPaging,
+                enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                exit = shrinkVertically(tween(150)) + fadeOut(tween(120)),
+            ) {
+                ToggleSettingRow(
+                    label = "反转音量键（音量+ 下一页）",
+                    checked = settings.volumeKeyInvert,
+                    onCheckedChange = { c -> onUpdateSettings { it.copy(volumeKeyInvert = c) } }
                 )
             }
 
@@ -2928,4 +3011,378 @@ fun NoteEditorDialog(
             }
         }
     )
+}
+
+private fun tapZoneAccentColor(action: TapZoneAction, isDark: Boolean): Color = when (action) {
+    TapZoneAction.PREV_PAGE -> if (isDark) Color(0xFFFF9F43) else Color(0xFFE67E22)
+    TapZoneAction.NEXT_PAGE -> if (isDark) Color(0xFF0A84FF) else Color(0xFF007AFF)
+    TapZoneAction.TOGGLE_MENU -> if (isDark) Color(0xFF6BA6AE) else Color(0xFF4A777D)
+    TapZoneAction.NONE -> if (isDark) Color(0xFF636366) else Color(0xFFA0A0A8)
+}
+
+/**
+ * Tiny live 3x3 color-coded preview badge reflecting the user's current 9-zone tap layout.
+ */
+@Composable
+fun TapZonesMiniGridBadge(
+    zones: List<TapZoneAction>,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ReaderTheme.colors
+    val normalized = normalizeTapZones(zones)
+    Column(
+        modifier = modifier
+            .size(26.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+            .padding(2.5.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        for (r in 0..2) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                for (c in 0..2) {
+                    val act = normalized[r * 3 + c]
+                    val tileColor = tapZoneAccentColor(act, colors.isDark).copy(
+                        alpha = if (act == TapZoneAction.NONE) 0.25f else 0.85f
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(1.5.dp))
+                            .background(tileColor)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Interactive 9-Zone Tap Area Liquid Glass Bottom Sheet:
+ * Lets the user customize each of the 3x3 screen cells independently (上一页 / 下一页 / 呼出菜单 / 无操作),
+ * apply 1-tap presets (默认对称 / 左手单手 / 右手单手 / 全屏翻下), and enforces keeping at least 1 Menu zone.
+ */
+@Composable
+fun TapZoneEditorSheet(
+    visible: Boolean,
+    backdrop: Backdrop?,
+    zones: List<TapZoneAction>,
+    onUpdateZones: (List<TapZoneAction>) -> Unit,
+    onDismiss: () -> Unit,
+    onShowMessage: (String) -> Unit = {},
+) {
+    val colors = ReaderTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val normalized = normalizeTapZones(zones)
+    val cellLabels = remember {
+        listOf("左上", "中上", "右上", "左中", "正中", "右中", "左下", "中下", "右下")
+    }
+    var hintMessage by remember(visible) { mutableStateOf<String?>(null) }
+
+    LiquidGlassBottomSheet(
+        visible = visible,
+        backdrop = backdrop,
+        onDismiss = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        text = "自定义点击翻页区域",
+                        color = colors.labelPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "轻点任意格子循环切换：上页 → 下页 → 菜单 → 无操作",
+                        color = colors.labelSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.06f))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            hintMessage = null
+                            onUpdateZones(TapZonePreset.CLASSIC.zones)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "重置",
+                        color = colors.accentBlue,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            // Quick 1-Tap Presets
+            val matchedPresetIdx = remember(normalized) {
+                TapZonePreset.entries.indexOfFirst { it.zones == normalized }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TapZonePreset.entries.forEachIndexed { idx, preset ->
+                    val active = idx == matchedPresetIdx
+                    val interaction = remember { MutableInteractionSource() }
+                    val scale = rememberApplePressScale(interaction, pressedScale = 0.94f)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (active) colors.accentBlue
+                                else if (colors.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
+                            )
+                            .border(
+                                width = 0.7.dp,
+                                color = if (active) Color.Transparent else if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable(interactionSource = interaction, indication = null) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                hintMessage = null
+                                onUpdateZones(preset.zones)
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = preset.label,
+                            color = if (active) Color.White else colors.labelPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            // Interactive Phone-Frame 3x3 Grid
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth(0.76f)
+                        .height(306.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(if (colors.isDark) Color(0xFF0E0F12) else Color(0xFFF4F5F8))
+                        .border(
+                            width = 1.6.dp,
+                            color = if (colors.isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(26.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Subtle phone top ear-piece / island pill for spatial orientation
+                    Box(
+                        modifier = Modifier
+                            .width(44.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(if (colors.isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.16f))
+                    )
+
+                    // 3x3 Interactive Cells
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        for (row in 0..2) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                for (col in 0..2) {
+                                    val cellIdx = row * 3 + col
+                                    val action = normalized[cellIdx]
+                                    val accent = tapZoneAccentColor(action, colors.isDark)
+                                    val tileInteraction = remember { MutableInteractionSource() }
+                                    val tileScale = rememberApplePressScale(tileInteraction, pressedScale = 0.93f)
+                                    val tileBg by animateColorAsState(
+                                        targetValue = accent.copy(
+                                            alpha = when {
+                                                action == TapZoneAction.NONE -> if (colors.isDark) 0.12f else 0.08f
+                                                colors.isDark -> 0.24f
+                                                else -> 0.15f
+                                            }
+                                        ),
+                                        animationSpec = tween(160),
+                                        label = "tap_zone_tile_bg_$cellIdx"
+                                    )
+                                    val tileBorder by animateColorAsState(
+                                        targetValue = accent.copy(
+                                            alpha = if (action == TapZoneAction.NONE) 0.22f else 0.52f
+                                        ),
+                                        animationSpec = tween(160),
+                                        label = "tap_zone_tile_border_$cellIdx"
+                                    )
+                                    val tileIcon = when (action) {
+                                        TapZoneAction.PREV_PAGE -> Icons.AutoMirrored.Rounded.ArrowBack
+                                        TapZoneAction.NEXT_PAGE -> Icons.AutoMirrored.Rounded.ArrowForward
+                                        TapZoneAction.TOGGLE_MENU -> Icons.Rounded.Tune
+                                        TapZoneAction.NONE -> Icons.Rounded.Block
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .graphicsLayer {
+                                                scaleX = tileScale
+                                                scaleY = tileScale
+                                            }
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(tileBg)
+                                            .border(1.dp, tileBorder, RoundedCornerShape(14.dp))
+                                            .clickable(
+                                                interactionSource = tileInteraction,
+                                                indication = null
+                                            ) {
+                                                val nextAction = action.nextCycle()
+                                                val menuCount = normalized.count { it == TapZoneAction.TOGGLE_MENU }
+                                                if (action == TapZoneAction.TOGGLE_MENU && menuCount <= 1) {
+                                                    val msg = "请至少保留 1 个「呼出菜单」区域，避免无法打开设置"
+                                                    hintMessage = msg
+                                                    onShowMessage(msg)
+                                                    return@clickable
+                                                }
+                                                hintMessage = null
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val updated = normalized.toMutableList()
+                                                updated[cellIdx] = nextAction
+                                                onUpdateZones(updated)
+                                            }
+                                            .padding(6.dp)
+                                    ) {
+                                        Text(
+                                            text = cellLabels[cellIdx],
+                                            color = colors.labelTertiary,
+                                            fontSize = 9.5.sp,
+                                            modifier = Modifier.align(Alignment.TopStart)
+                                        )
+                                        Column(
+                                            modifier = Modifier.align(Alignment.Center),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = tileIcon,
+                                                contentDescription = action.label,
+                                                tint = accent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = action.shortLabel,
+                                                color = if (action == TapZoneAction.NONE) colors.labelSecondary else colors.labelPrimary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Bottom home bar indicator
+                    Box(
+                        modifier = Modifier
+                            .width(68.dp)
+                            .height(3.5.dp)
+                            .clip(CircleShape)
+                            .background(if (colors.isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.18f))
+                    )
+                }
+            }
+
+            // Optional safety hint
+            AnimatedVisibility(visible = hintMessage != null) {
+                Text(
+                    text = hintMessage.orEmpty(),
+                    color = colors.destructiveRed,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Compact legend + Done CTA
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TapZoneAction.entries.forEach { act ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(tapZoneAccentColor(act, colors.isDark))
+                        )
+                        Text(
+                            text = act.label,
+                            color = colors.labelSecondary,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(colors.accentBlue)
+                    .clickable(onClick = onDismiss)
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "完成",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
 }

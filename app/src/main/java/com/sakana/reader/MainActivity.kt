@@ -15,6 +15,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.PixelCopy
 import android.view.RoundedCorner
 import android.view.View
@@ -138,6 +140,7 @@ import com.sakana.reader.ui.library.CollectionsAndFilterSheet
 import com.sakana.reader.ui.library.LibraryScreen
 import com.sakana.reader.ui.reader.EpubReaderScreen
 import com.sakana.reader.ui.reader.PdfReaderScreen
+import com.sakana.reader.ui.reader.TapZoneEditorSheet
 import com.sakana.reader.ui.search.SearchScreen
 import com.sakana.reader.ui.stats.StatsScreen
 import com.sakana.reader.ui.theme.AndroidReaderTheme
@@ -149,6 +152,40 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private val pendingOpenUri = mutableStateOf<Uri?>(null)
+    private var activeVolumeKeyHandler: ((isVolumeUp: Boolean) -> Boolean)? = null
+    private var volumeKeyConsumedDown: Boolean = false
+    private var lastVolumeTurnElapsedMs: Long = 0L
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val handler = activeVolumeKeyHandler
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                if (handler != null) {
+                    val now = SystemClock.elapsedRealtime()
+                    val minInterval = if (event.repeatCount == 0) 90L else 260L
+                    if (now - lastVolumeTurnElapsedMs >= minInterval) {
+                        val handled = handler(code == KeyEvent.KEYCODE_VOLUME_UP)
+                        if (handled) {
+                            lastVolumeTurnElapsedMs = now
+                            volumeKeyConsumedDown = true
+                            return true
+                        }
+                    } else if (volumeKeyConsumedDown) {
+                        // Quietly swallow rapid repeat events so HyperOS/Android volume HUD does not appear
+                        return true
+                    }
+                }
+                volumeKeyConsumedDown = false
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                if (volumeKeyConsumedDown) {
+                    volumeKeyConsumedDown = false
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -195,7 +232,13 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     resolvedDarkTheme = darkTheme,
                     incomingUri = pendingOpenUri.value,
-                    onConsumeIncomingUri = { pendingOpenUri.value = null }
+                    onConsumeIncomingUri = { pendingOpenUri.value = null },
+                    onRegisterVolumeKeyHandler = { handler ->
+                        activeVolumeKeyHandler = handler
+                        if (handler == null) {
+                            volumeKeyConsumedDown = false
+                        }
+                    }
                 )
             }
         }
@@ -287,6 +330,7 @@ private fun ReaderAppRoot(
     resolvedDarkTheme: Boolean,
     incomingUri: Uri?,
     onConsumeIncomingUri: () -> Unit,
+    onRegisterVolumeKeyHandler: (((Boolean) -> Boolean)?) -> Unit,
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -347,6 +391,7 @@ private fun ReaderAppRoot(
     var actionSheetAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showHomeSettingsSheet by remember { mutableStateOf(false) }
     var homeSettingsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
+    var showTapZoneEditorSheet by remember { mutableStateOf(false) }
     var showLibraryCollectionsSheet by remember { mutableStateOf(false) }
     var collectionsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
 
@@ -368,6 +413,7 @@ private fun ReaderAppRoot(
         if (transitionPhase == BookTransitionPhase.OPENING || isCapturingClose) return
         actionSheetBook = null
         showHomeSettingsSheet = false
+        showTapZoneEditorSheet = false
         showLibraryCollectionsSheet = false
         closingReaderSnapshot = null
         closingBook = null
@@ -471,9 +517,10 @@ private fun ReaderAppRoot(
     }
 
     // Back-gesture handling for main shell: dismiss any open Liquid Glass sheet, else pop tab history back to Home
-    val anyShellSheetOpen = actionSheetBook != null || showHomeSettingsSheet || showLibraryCollectionsSheet
+    val anyShellSheetOpen = actionSheetBook != null || showHomeSettingsSheet || showTapZoneEditorSheet || showLibraryCollectionsSheet
     BackHandler(enabled = activeReadingBookId == null && transitionPhase == BookTransitionPhase.IDLE_SHELL && (anyShellSheetOpen || tabBackStack.isNotEmpty() || activeTabIndex != 0)) {
         when {
+            showTapZoneEditorSheet -> showTapZoneEditorSheet = false
             actionSheetBook != null -> actionSheetBook = null
             showHomeSettingsSheet -> showHomeSettingsSheet = false
             showLibraryCollectionsSheet -> showLibraryCollectionsSheet = false
@@ -787,9 +834,14 @@ private fun ReaderAppRoot(
                         anchorBounds = homeSettingsAnchor,
                         backdrop = shellBackdrop,
                         appThemeMode = appThemeMode,
+                        readerSettings = readerSettings,
                         customFonts = customFonts,
                         onDismiss = { showHomeSettingsSheet = false },
                         onChangeAppTheme = { viewModel.setAppThemeMode(it) },
+                        onUpdateReaderSettings = { transform ->
+                            scope.launch { viewModel.prefs.updateReaderSettings(transform) }
+                        },
+                        onOpenTapZoneEditor = { showTapZoneEditorSheet = true },
                         onImportBooks = {
                             showHomeSettingsSheet = false
                             openBookImport()
@@ -800,6 +852,17 @@ private fun ReaderAppRoot(
                         },
                         onImportFont = openFontImport,
                         onDeleteFont = { viewModel.deleteCustomFont(it) },
+                    )
+
+                    TapZoneEditorSheet(
+                        visible = showTapZoneEditorSheet,
+                        backdrop = shellBackdrop,
+                        zones = readerSettings.tapZones,
+                        onUpdateZones = { nextZones ->
+                            scope.launch { viewModel.prefs.updateReaderSettings { it.copy(tapZones = nextZones) } }
+                        },
+                        onDismiss = { showTapZoneEditorSheet = false },
+                        onShowMessage = { viewModel.showToast(it) },
                     )
 
                     CollectionsAndFilterSheet(
@@ -950,12 +1013,14 @@ private fun ReaderAppRoot(
                                 book = bookForReader,
                                 repo = viewModel.repo,
                                 isDarkTheme = resolvedDarkTheme,
+                                settings = readerSettings,
                                 onToggleDarkTheme = { nextDark ->
                                     viewModel.setAppThemeMode(if (nextDark) AppearanceMode.DARK else AppearanceMode.LIGHT)
                                 },
                                 onBack = { closeBookWithMorph(bookForReader) },
                                 onShowMessage = { viewModel.showToast(it) },
                                 suppressSystemBarHide = isOpeningBook,
+                                onRegisterVolumeKeyHandler = onRegisterVolumeKeyHandler,
                             )
                         } else {
                             EpubReaderScreen(
@@ -974,6 +1039,7 @@ private fun ReaderAppRoot(
                                 onImportFont = openFontImport,
                                 onShowMessage = { viewModel.showToast(it) },
                                 suppressSystemBarHide = isOpeningBook,
+                                onRegisterVolumeKeyHandler = onRegisterVolumeKeyHandler,
                             )
                         }
                     }

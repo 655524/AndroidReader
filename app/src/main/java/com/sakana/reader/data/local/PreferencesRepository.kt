@@ -17,6 +17,9 @@ import com.sakana.reader.data.model.PageTurnMode
 import com.sakana.reader.data.model.ReaderPresetTheme
 import com.sakana.reader.data.model.ReaderSettings
 import com.sakana.reader.data.model.ReadingGoalSettings
+import com.sakana.reader.data.model.normalizeTapZones
+import com.sakana.reader.data.model.parseTapZones
+import com.sakana.reader.data.model.serializeTapZones
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -44,6 +47,9 @@ class PreferencesRepository(private val context: Context) {
         val LINE_GUIDE_ENABLED = booleanPreferencesKey("line_guide_enabled")
         val LINE_GUIDE_LINES = intPreferencesKey("line_guide_lines")
         val LINE_GUIDE_DIM = floatPreferencesKey("line_guide_dim")
+        val TAP_ZONES = stringPreferencesKey("tap_zones")
+        val VOLUME_KEY_PAGING = booleanPreferencesKey("volume_key_paging")
+        val VOLUME_KEY_INVERT = booleanPreferencesKey("volume_key_invert")
 
         val DAILY_GOAL_MINUTES = intPreferencesKey("daily_goal_minutes")
         val YEARLY_BOOK_GOAL = intPreferencesKey("yearly_book_goal")
@@ -91,6 +97,9 @@ class PreferencesRepository(private val context: Context) {
             lineGuideEnabled = prefs[Keys.LINE_GUIDE_ENABLED] ?: false,
             lineGuideLines = prefs[Keys.LINE_GUIDE_LINES] ?: 1,
             lineGuideDimAlpha = prefs[Keys.LINE_GUIDE_DIM] ?: 0.58f,
+            tapZones = parseTapZones(prefs[Keys.TAP_ZONES]),
+            volumeKeyPaging = prefs[Keys.VOLUME_KEY_PAGING] ?: true,
+            volumeKeyInvert = prefs[Keys.VOLUME_KEY_INVERT] ?: false,
         )
     }
 
@@ -170,6 +179,9 @@ class PreferencesRepository(private val context: Context) {
                 lineGuideEnabled = prefs[Keys.LINE_GUIDE_ENABLED] ?: false,
                 lineGuideLines = prefs[Keys.LINE_GUIDE_LINES] ?: 1,
                 lineGuideDimAlpha = prefs[Keys.LINE_GUIDE_DIM] ?: 0.58f,
+                tapZones = parseTapZones(prefs[Keys.TAP_ZONES]),
+                volumeKeyPaging = prefs[Keys.VOLUME_KEY_PAGING] ?: true,
+                volumeKeyInvert = prefs[Keys.VOLUME_KEY_INVERT] ?: false,
             )
             val next = transform(current)
             prefs[Keys.PRESET_THEME] = next.presetTheme.name
@@ -191,6 +203,9 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.LINE_GUIDE_ENABLED] = next.lineGuideEnabled
             prefs[Keys.LINE_GUIDE_LINES] = next.lineGuideLines
             prefs[Keys.LINE_GUIDE_DIM] = next.lineGuideDimAlpha
+            prefs[Keys.TAP_ZONES] = serializeTapZones(normalizeTapZones(next.tapZones))
+            prefs[Keys.VOLUME_KEY_PAGING] = next.volumeKeyPaging
+            prefs[Keys.VOLUME_KEY_INVERT] = next.volumeKeyInvert
         }
     }
 

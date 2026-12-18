@@ -127,9 +127,76 @@ enum class LibrarySortMode(val label: String) {
 }
 
 enum class LibraryViewMode(val label: String) {
+    BOOKSHELF("书架"),
     GRID("网格"),
     LIST("列表"),
 }
+
+enum class TapZoneAction(val label: String, val shortLabel: String) {
+    PREV_PAGE("上一页", "上页"),
+    NEXT_PAGE("下一页", "下页"),
+    TOGGLE_MENU("呼出菜单", "菜单"),
+    NONE("无操作", "无");
+
+    fun nextCycle(): TapZoneAction = when (this) {
+        PREV_PAGE -> NEXT_PAGE
+        NEXT_PAGE -> TOGGLE_MENU
+        TOGGLE_MENU -> NONE
+        NONE -> PREV_PAGE
+    }
+}
+
+enum class TapZonePreset(val label: String, val zones: List<TapZoneAction>) {
+    CLASSIC(
+        label = "默认对称",
+        zones = listOf(
+            TapZoneAction.PREV_PAGE, TapZoneAction.TOGGLE_MENU, TapZoneAction.NEXT_PAGE,
+            TapZoneAction.PREV_PAGE, TapZoneAction.TOGGLE_MENU, TapZoneAction.NEXT_PAGE,
+            TapZoneAction.PREV_PAGE, TapZoneAction.TOGGLE_MENU, TapZoneAction.NEXT_PAGE,
+        )
+    ),
+    LEFT_HAND(
+        label = "左手单手",
+        zones = listOf(
+            TapZoneAction.PREV_PAGE, TapZoneAction.TOGGLE_MENU, TapZoneAction.NEXT_PAGE,
+            TapZoneAction.PREV_PAGE, TapZoneAction.TOGGLE_MENU, TapZoneAction.NEXT_PAGE,
+            TapZoneAction.NEXT_PAGE, TapZoneAction.NEXT_PAGE, TapZoneAction.NEXT_PAGE,
+        )
+    ),
+    RIGHT_HAND(
+        label = "右手单手",
+        zones = listOf(
+            TapZoneAction.PREV_PAGE, TapZoneAction.TOGGLE_MENU, TapZoneAction.PREV_PAGE,
+            TapZoneAction.PREV_PAGE, TapZoneAction.TOGGLE_MENU, TapZoneAction.NEXT_PAGE,
+            TapZoneAction.PREV_PAGE, TapZoneAction.NEXT_PAGE, TapZoneAction.NEXT_PAGE,
+        )
+    ),
+    FULL_NEXT(
+        label = "全屏翻下",
+        zones = listOf(
+            TapZoneAction.NEXT_PAGE, TapZoneAction.NEXT_PAGE, TapZoneAction.NEXT_PAGE,
+            TapZoneAction.NEXT_PAGE, TapZoneAction.TOGGLE_MENU, TapZoneAction.NEXT_PAGE,
+            TapZoneAction.NEXT_PAGE, TapZoneAction.NEXT_PAGE, TapZoneAction.NEXT_PAGE,
+        )
+    );
+}
+
+fun normalizeTapZones(raw: List<TapZoneAction>?): List<TapZoneAction> {
+    if (raw == null || raw.size != 9) return TapZonePreset.CLASSIC.zones
+    return raw
+}
+
+fun parseTapZones(serialized: String?): List<TapZoneAction> {
+    if (serialized.isNullOrBlank()) return TapZonePreset.CLASSIC.zones
+    val parts = serialized.split(",")
+    if (parts.size != 9) return TapZonePreset.CLASSIC.zones
+    return parts.map { token ->
+        runCatching { TapZoneAction.valueOf(token.trim()) }.getOrDefault(TapZoneAction.TOGGLE_MENU)
+    }
+}
+
+fun serializeTapZones(zones: List<TapZoneAction>): String =
+    normalizeTapZones(zones).joinToString(",") { it.name }
 
 enum class LibraryFilter(val label: String) {
     ALL("全部"),
@@ -267,7 +334,17 @@ data class ReaderSettings(
     val lineGuideEnabled: Boolean = false,
     val lineGuideLines: Int = 1,
     val lineGuideDimAlpha: Float = 0.58f,
-)
+    val tapZones: List<TapZoneAction> = TapZonePreset.CLASSIC.zones,
+    val volumeKeyPaging: Boolean = true,
+    val volumeKeyInvert: Boolean = false,
+) {
+    fun resolveTapAction(ratioX: Float, ratioY: Float): TapZoneAction {
+        val col = (ratioX.coerceIn(0f, 0.9999f) * 3f).toInt().coerceIn(0, 2)
+        val row = (ratioY.coerceIn(0f, 0.9999f) * 3f).toInt().coerceIn(0, 2)
+        val normalized = normalizeTapZones(tapZones)
+        return normalized[row * 3 + col]
+    }
+}
 
 data class ReadingGoalSettings(
     val dailyGoalMinutes: Int = 30,

@@ -19,6 +19,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -91,9 +92,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -236,9 +241,10 @@ fun LibraryScreen(
     var selectedBookIds by remember { mutableStateOf(setOf<String>()) }
     var manualReorderMode by remember { mutableStateOf(false) }
 
-    // Direct Long-Press Drag-to-Reorder state (works seamlessly in BOTH List & Grid views!)
+    // Direct Long-Press Drag-to-Reorder state (works seamlessly across List, Grid & Bookshelf views!)
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
+    val shelfState = rememberLazyListState()
     var draggingKey by remember { mutableStateOf<String?>(null) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -250,8 +256,10 @@ fun LibraryScreen(
     var suppressClickUntilMs by remember { mutableLongStateOf(0L) }
     var listContainerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var gridContainerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var shelfContainerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val listItemRects = remember { mutableMapOf<String, ComposeRect>() }
     val gridItemRects = remember { mutableMapOf<String, ComposeRect>() }
+    val shelfItemRects = remember { mutableMapOf<String, ComposeRect>() }
 
     LaunchedEffect(selectedCollectionId) {
         activeSeriesName = null
@@ -279,9 +287,14 @@ fun LibraryScreen(
 
     // Dedicated LayerBackdrop capturing the scrollable library content so top-right circular buttons
     // AND the floating popup menu refract real book covers & text underneath via AGSL RuntimeShader!
-    val bgColor = colors.background
+    val bookshelfWallColor = if (colors.isDark) Color(0xFF14110E) else Color(0xFFF3EEE5)
+    val libraryBgColor by animateColorAsState(
+        targetValue = if (viewMode == LibraryViewMode.BOOKSHELF) bookshelfWallColor else colors.background,
+        animationSpec = tween(240),
+        label = "library_bg_color"
+    )
     val libraryBackdrop = rememberLayerBackdrop {
-        drawRect(bgColor)
+        drawRect(libraryBgColor)
         drawContent()
     }
 
@@ -342,6 +355,7 @@ fun LibraryScreen(
         localDragEntries = null
         listItemRects.clear()
         gridItemRects.clear()
+        shelfItemRects.clear()
     }
 
     fun trySwapDraggedItem(itemRects: MutableMap<String, ComposeRect>, isGrid: Boolean) {
@@ -421,8 +435,11 @@ fun LibraryScreen(
         val edgeZonePx = with(density) { 86.dp.toPx() }
         val maxStepPx = with(density) { 11.dp.toPx() }
         while (draggingKey != null) {
-            val isGrid = viewMode == LibraryViewMode.GRID
-            val coords = if (isGrid) gridContainerCoords else listContainerCoords
+            val coords = when (viewMode) {
+                LibraryViewMode.GRID -> gridContainerCoords
+                LibraryViewMode.BOOKSHELF -> shelfContainerCoords
+                LibraryViewMode.LIST -> listContainerCoords
+            }
             val viewportH = coords?.size?.height?.toFloat() ?: 0f
             if (viewportH > 0f) {
                 val py = dragPointerInContainer.y
@@ -432,14 +449,18 @@ fun LibraryScreen(
                     else -> 0f
                 }
                 if (abs(scrollDelta) > 0.5f) {
-                    val consumed = if (isGrid) {
-                        gridState.scrollBy(scrollDelta)
-                    } else {
-                        listState.scrollBy(scrollDelta)
+                    val consumed = when (viewMode) {
+                        LibraryViewMode.GRID -> gridState.scrollBy(scrollDelta)
+                        LibraryViewMode.BOOKSHELF -> shelfState.scrollBy(scrollDelta)
+                        LibraryViewMode.LIST -> listState.scrollBy(scrollDelta)
                     }
                     if (abs(consumed) > 0.2f) {
                         dragOffsetY += consumed
-                        trySwapDraggedItem(if (isGrid) gridItemRects else listItemRects, isGrid = isGrid)
+                        when (viewMode) {
+                            LibraryViewMode.GRID -> trySwapDraggedItem(gridItemRects, isGrid = true)
+                            LibraryViewMode.BOOKSHELF -> trySwapDraggedItem(shelfItemRects, isGrid = true)
+                            LibraryViewMode.LIST -> trySwapDraggedItem(listItemRects, isGrid = false)
+                        }
                     }
                 }
             }
@@ -454,7 +475,7 @@ fun LibraryScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(libraryBgColor)
     ) {
         // Scrollable library layer extends behind status bar so books smoothly pass under the
         // progressive top blur AND the two circular Liquid Glass buttons!
@@ -660,6 +681,99 @@ fun LibraryScreen(
                                         modifier = itemDragModifier,
                                     )
                                 }
+                            }
+                        }
+                    }
+                } else if (activeViewMode == LibraryViewMode.BOOKSHELF) {
+                    // Skeuomorphic Wooden Bookshelf View (3 books per tier + 3D wood planks + 2D long-press drag reorder!)
+                    val hasFilterBar = selectedFilter != LibraryFilter.ALL || selectedCollectionId != null
+                    val shelfRows: List<List<LibraryDisplayEntry>> = remember(activeEntries) {
+                        val chunked = activeEntries.chunked(3).toMutableList()
+                        while (chunked.size < 4) {
+                            chunked.add(emptyList())
+                        }
+                        chunked
+                    }
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        BookshelfCabinetBackdrop(
+                            isDark = colors.isDark,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        LazyColumn(
+                            state = shelfState,
+                            userScrollEnabled = draggingKey == null,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .onGloballyPositioned { shelfContainerCoords = it }
+                                .pointerInput(Unit) {
+                                    detectInitialLongPressDrag(
+                                        onDragStart = { startOffset ->
+                                            if (!latestCanDragReorder) return@detectInitialLongPressDrag false
+                                            val entriesNow = latestDisplayEntries
+                                            if (entriesNow.size < 2) return@detectInitialLongPressDrag false
+                                            val hitKey = entriesNow.firstOrNull { entry ->
+                                                val r = shelfItemRects[entry.entryKey()]
+                                                r != null && startOffset.x in r.left..r.right && startOffset.y in r.top..r.bottom
+                                            }?.entryKey() ?: return@detectInitialLongPressDrag false
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            localDragEntries = entriesNow.toList()
+                                            draggingKey = hitKey
+                                            dragOffsetX = 0f
+                                            dragOffsetY = 0f
+                                            dragHasMoved = false
+                                            dragPointerInContainer = startOffset
+                                            lastSwapElapsedMs = 0L
+                                            true
+                                        },
+                                        onDrag = { pos, dragAmount ->
+                                            if (draggingKey == null) return@detectInitialLongPressDrag
+                                            dragOffsetX += dragAmount.x
+                                            dragOffsetY += dragAmount.y
+                                            dragPointerInContainer = pos
+                                            trySwapDraggedItem(shelfItemRects, isGrid = true)
+                                        },
+                                        onDragEnd = { finishDragReorder() },
+                                    )
+                                },
+                            contentPadding = PaddingValues(
+                                top = if (hasFilterBar) 10.dp else statusBarTop + 76.dp,
+                                bottom = 132.dp
+                            )
+                        ) {
+                            itemsIndexed(
+                                items = shelfRows,
+                                key = { rowIdx, _ -> "shelf_tier_$rowIdx" }
+                            ) { rowIdx, rowEntries ->
+                                val rowContainsDragged = draggingKey != null && rowEntries.any { it.entryKey() == draggingKey }
+                                BookshelfTierRow(
+                                    rowIndex = rowIdx,
+                                    entries = rowEntries,
+                                    isDark = colors.isDark,
+                                    selectionMode = selectionMode,
+                                    selectedBookIds = selectedBookIds,
+                                    draggingKey = draggingKey,
+                                    dragOffsetX = dragOffsetX,
+                                    dragOffsetY = dragOffsetY,
+                                    containerCoords = shelfContainerCoords,
+                                    itemRects = shelfItemRects,
+                                    onBookClick = { book, isSelected ->
+                                        if (draggingKey != null || SystemClock.elapsedRealtime() < suppressClickUntilMs) return@BookshelfTierRow
+                                        if (selectionMode) {
+                                            selectedBookIds = if (isSelected) selectedBookIds - book.id else selectedBookIds + book.id
+                                        } else {
+                                            onOpenBook(book)
+                                        }
+                                    },
+                                    onBookMoreClick = { book, origin ->
+                                        if (draggingKey != null || SystemClock.elapsedRealtime() < suppressClickUntilMs) return@BookshelfTierRow
+                                        onBookMoreClick(book, origin)
+                                    },
+                                    onSeriesClick = { seriesName ->
+                                        if (draggingKey != null || SystemClock.elapsedRealtime() < suppressClickUntilMs) return@BookshelfTierRow
+                                        activeSeriesName = seriesName
+                                    },
+                                    modifier = Modifier.zIndex(if (rowContainsDragged) 20f else 0f)
+                                )
                             }
                         }
                     }
@@ -1410,6 +1524,614 @@ private fun SeriesGridItem(
 }
 
 /**
+ * Recessed bookcase cabinet backdrop with refined warm-oak (Light) or dark-walnut (Dark)
+ * side trim and gentle inward ambient occlusion so wooden shelves sit inside a cohesive cabinet.
+ */
+@Composable
+private fun BookshelfCabinetBackdrop(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val trimW = 7.dp.toPx()
+
+        // Recessed cabinet back wall gradient
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(Color(0xFF15120F), Color(0xFF100E0C), Color(0xFF14110E))
+                } else {
+                    listOf(Color(0xFFF5F0E7), Color(0xFFEEE6D9), Color(0xFFF3ECE0))
+                }
+            )
+        )
+
+        // Subtle inward side-wall shadow from bookcase side pillars
+        val sideShadowW = 22.dp.toPx()
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.Black.copy(alpha = if (isDark) 0.42f else 0.11f),
+                1f to Color.Transparent,
+                startX = trimW,
+                endX = trimW + sideShadowW,
+            ),
+            topLeft = Offset(trimW, 0f),
+            size = Size(sideShadowW, h),
+        )
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0f to Color.Transparent,
+                1f to Color.Black.copy(alpha = if (isDark) 0.42f else 0.11f),
+                startX = w - trimW - sideShadowW,
+                endX = w - trimW,
+            ),
+            topLeft = Offset(w - trimW - sideShadowW, 0f),
+            size = Size(sideShadowW, h),
+        )
+
+        // Left & right wooden cabinet side frame rails
+        val leftTrimBrush = Brush.horizontalGradient(
+            colors = if (isDark) {
+                listOf(Color(0xFF231A13), Color(0xFF36281D), Color(0xFF1D150F))
+            } else {
+                listOf(Color(0xFFB88F63), Color(0xFFD7B58C), Color(0xFFA98055))
+            },
+            startX = 0f,
+            endX = trimW,
+        )
+        drawRect(brush = leftTrimBrush, topLeft = Offset.Zero, size = Size(trimW, h))
+
+        val rightTrimBrush = Brush.horizontalGradient(
+            colors = if (isDark) {
+                listOf(Color(0xFF1D150F), Color(0xFF36281D), Color(0xFF231A13))
+            } else {
+                listOf(Color(0xFFA98055), Color(0xFFD7B58C), Color(0xFFB88F63))
+            },
+            startX = w - trimW,
+            endX = w,
+        )
+        drawRect(brush = rightTrimBrush, topLeft = Offset(w - trimW, 0f), size = Size(trimW, h))
+    }
+}
+
+/**
+ * 3D wooden shelf plank with angled perspective top ledge, luminous chamfer highlight,
+ * organic wood-grain front fascia, and realistic downward cast shadow.
+ */
+@Composable
+private fun WoodenShelfPlank(
+    rowIndex: Int,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp)
+    ) {
+        val w = size.width
+        val sideInset = 6.dp.toPx()
+        val ledgeH = 12.dp.toPx()
+        val frontH = 14.dp.toPx()
+        val shadowH = (size.height - ledgeH - frontH).coerceAtLeast(8.dp.toPx())
+
+        // 1) Angled perspective top shelf surface (trapezoid wider at front edge)
+        val topPath = Path().apply {
+            moveTo(sideInset, 0f)
+            lineTo(w - sideInset, 0f)
+            lineTo(w, ledgeH)
+            lineTo(0f, ledgeH)
+            close()
+        }
+        drawPath(
+            path = topPath,
+            brush = Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(Color(0xFF2D2118), Color(0xFF433224), Color(0xFF4D3A2A))
+                } else {
+                    listOf(Color(0xFFCFA97D), Color(0xFFE3C59F), Color(0xFFECD3B1))
+                },
+                startY = 0f,
+                endY = ledgeH,
+            )
+        )
+        // Subtle back-wall ambient occlusion crease at rear of top ledge
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = if (isDark) 0.42f else 0.16f),
+                1f to Color.Transparent,
+                startY = 0f,
+                endY = ledgeH * 0.55f,
+            ),
+            topLeft = Offset(sideInset, 0f),
+            size = Size(w - sideInset * 2f, ledgeH * 0.55f),
+        )
+
+        // 2) Vertical wooden front fascia / apron with subtle natural grain
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = if (isDark) {
+                    listOf(Color(0xFF392A1E), Color(0xFF2B2017), Color(0xFF1E1610))
+                } else {
+                    listOf(Color(0xFFD6B287), Color(0xFFC39B6D), Color(0xFFAE8457))
+                },
+                startY = ledgeH,
+                endY = ledgeH + frontH,
+            ),
+            topLeft = Offset(0f, ledgeH),
+            size = Size(w, frontH),
+        )
+
+        // Deterministic organic wood grain streaks per plank
+        val grainColor = if (isDark) Color(0xFF140D09) else Color(0xFF8C6239)
+        val grainHighlight = if (isDark) Color(0xFF5A4433) else Color(0xFFF6E4C8)
+        for (i in 0..4) {
+            val seed = (rowIndex * 19 + i * 37) % 100
+            val y = ledgeH + frontH * (0.18f + i * 0.17f)
+            val segStart = (seed / 100f) * w * 0.25f
+            val segEnd = w - ((100 - seed) / 100f) * w * 0.18f
+            drawLine(
+                color = grainColor.copy(alpha = if (isDark) 0.24f else 0.14f),
+                start = Offset(segStart, y),
+                end = Offset(segEnd, y + (if (i % 2 == 0) 0.8f else -0.8f)),
+                strokeWidth = 1.dp.toPx(),
+            )
+            if (i == 1 || i == 3) {
+                drawLine(
+                    color = grainHighlight.copy(alpha = if (isDark) 0.08f else 0.14f),
+                    start = Offset(segStart + 18f, y - 1.2f),
+                    end = Offset(segEnd - 18f, y - 1.2f),
+                    strokeWidth = 0.7.dp.toPx(),
+                )
+            }
+        }
+
+        // Crisp bevel highlight along the upper front lip & fine shadow along bottom lip
+        drawLine(
+            color = if (isDark) Color(0x45B08B68) else Color(0x99FFF7EA),
+            start = Offset(0f, ledgeH + 0.5f),
+            end = Offset(w, ledgeH + 0.5f),
+            strokeWidth = 1.1.dp.toPx(),
+        )
+        drawLine(
+            color = Color.Black.copy(alpha = if (isDark) 0.55f else 0.22f),
+            start = Offset(0f, ledgeH + frontH - 0.5f),
+            end = Offset(w, ledgeH + frontH - 0.5f),
+            strokeWidth = 1.dp.toPx(),
+        )
+
+        // 3) Soft realistic downward cast shadow onto the bookcase back-wall below
+        drawRect(
+            brush = Brush.verticalGradient(
+                0.00f to Color.Black.copy(alpha = if (isDark) 0.58f else 0.24f),
+                0.38f to Color.Black.copy(alpha = if (isDark) 0.24f else 0.09f),
+                1.00f to Color.Transparent,
+                startY = ledgeH + frontH,
+                endY = ledgeH + frontH + shadowH,
+            ),
+            topLeft = Offset(0f, ledgeH + frontH),
+            size = Size(w, shadowH),
+        )
+    }
+}
+
+@Composable
+private fun BookshelfTierRow(
+    rowIndex: Int,
+    entries: List<LibraryDisplayEntry>,
+    isDark: Boolean,
+    selectionMode: Boolean,
+    selectedBookIds: Set<String>,
+    draggingKey: String?,
+    dragOffsetX: Float,
+    dragOffsetY: Float,
+    containerCoords: LayoutCoordinates?,
+    itemRects: MutableMap<String, ComposeRect>,
+    onBookClick: (BookEntity, Boolean) -> Unit,
+    onBookMoreClick: (BookEntity, AnchorBoundsPx) -> Unit,
+    onSeriesClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ReaderTheme.colors
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Upper section: 3 books standing flush on top of the 3D wooden shelf ledge
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Wooden plank sits directly underneath book bottoms (books overlap upper 8dp of the perspective top ledge!)
+            WoodenShelfPlank(
+                rowIndex = rowIndex,
+                isDark = isDark,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+
+            if (entries.isEmpty()) {
+                // Authentic empty wooden shelf tier ready for future books
+                Spacer(modifier = Modifier.height(138.dp))
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 29.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    for (slot in 0 until 3) {
+                        val entry = entries.getOrNull(slot)
+                        if (entry == null) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        } else {
+                            val eKey = entry.entryKey()
+                            val isBeingDragged = draggingKey == eKey
+                            val dragScale by animateFloatAsState(
+                                targetValue = if (isBeingDragged) 1.08f else 1f,
+                                animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
+                                label = "shelf_drag_scale"
+                            )
+                            val slotModifier = Modifier
+                                .weight(1f)
+                                .zIndex(if (isBeingDragged) 15f else 1f)
+                                .onGloballyPositioned { coords ->
+                                    if (!isBeingDragged && containerCoords != null && containerCoords.isAttached && coords.isAttached) {
+                                        itemRects[eKey] = containerCoords.localBoundingBoxOf(coords, clipBounds = false)
+                                    }
+                                }
+                                .graphicsLayer {
+                                    translationX = if (isBeingDragged) dragOffsetX else 0f
+                                    translationY = if (isBeingDragged) dragOffsetY else 0f
+                                    scaleX = dragScale
+                                    scaleY = dragScale
+                                    alpha = if (isBeingDragged) 0.94f else 1f
+                                }
+
+                            when (entry) {
+                                is LibraryDisplayEntry.SingleBook -> {
+                                    val book = entry.book
+                                    val isSelected = book.id in selectedBookIds
+                                    BookshelfStandingBookItem(
+                                        book = book,
+                                        isDark = isDark,
+                                        selectionMode = selectionMode,
+                                        isSelected = isSelected,
+                                        isLifted = isBeingDragged,
+                                        onClick = { onBookClick(book, isSelected) },
+                                        modifier = slotModifier,
+                                    )
+                                }
+                                is LibraryDisplayEntry.SeriesFolder -> {
+                                    BookshelfStandingSeriesItem(
+                                        seriesName = entry.seriesName,
+                                        books = entry.books,
+                                        isDark = isDark,
+                                        isLifted = isBeingDragged,
+                                        onClick = { onSeriesClick(entry.seriesName) },
+                                        modifier = slotModifier,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Clean compact caption strip right below the wooden shelf shadow (title + generous ··· action button)
+        if (entries.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (slot in 0 until 3) {
+                    val entry = entries.getOrNull(slot)
+                    if (entry == null) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    } else {
+                        when (entry) {
+                            is LibraryDisplayEntry.SingleBook -> {
+                                val book = entry.book
+                                var moreAnchor by remember { mutableStateOf(AnchorBoundsPx(0f, 0f, 72f, 72f)) }
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = book.title,
+                                        color = colors.labelPrimary.copy(alpha = 0.88f),
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (!selectionMode) {
+                                        val moreInteraction = remember { MutableInteractionSource() }
+                                        val moreScale = rememberApplePressScale(moreInteraction, pressedScale = 0.84f)
+                                        Box(
+                                            modifier = Modifier
+                                                .width(32.dp)
+                                                .height(28.dp)
+                                                .clickable(
+                                                    interactionSource = moreInteraction,
+                                                    indication = null
+                                                ) { onBookMoreClick(book, moreAnchor) },
+                                            contentAlignment = Alignment.CenterEnd
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .graphicsLayer {
+                                                        scaleX = moreScale
+                                                        scaleY = moreScale
+                                                    }
+                                                    .onGloballyPositioned { coords ->
+                                                        val pos = coords.positionInRoot()
+                                                        moreAnchor = AnchorBoundsPx(
+                                                            left = pos.x,
+                                                            top = pos.y,
+                                                            width = coords.size.width.toFloat(),
+                                                            height = coords.size.height.toFloat(),
+                                                        )
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.MoreHoriz,
+                                                    contentDescription = "更多",
+                                                    tint = colors.labelTertiary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            is LibraryDisplayEntry.SeriesFolder -> {
+                                Text(
+                                    text = "${entry.seriesName} · ${entry.books.size}册",
+                                    color = colors.labelPrimary.copy(alpha = 0.88f),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(vertical = 5.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookshelfStandingBookItem(
+    book: BookEntity,
+    isDark: Boolean,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    isLifted: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ReaderTheme.colors
+    val registry = LocalBookCoverBoundsRegistry.current
+    var coverBounds by remember { mutableStateOf<BookCoverSnapshotBounds?>(null) }
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberApplePressScale(interaction, pressedScale = 0.96f)
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(interactionSource = interaction, indication = null) {
+                registry?.pinClickOrigin(book.id, coverBounds)
+                onClick()
+            }
+    ) {
+        // Grounded contact shadow resting directly on the wooden ledge beneath the book
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(10.dp)
+                .offset(y = 3.dp)
+        ) {
+            if (!isLifted) {
+                drawOval(
+                    brush = Brush.radialGradient(
+                        0.0f to Color.Black.copy(alpha = if (isDark) 0.62f else 0.34f),
+                        0.68f to Color.Black.copy(alpha = if (isDark) 0.28f else 0.14f),
+                        1.0f to Color.Transparent,
+                    ),
+                    topLeft = Offset(-size.width * 0.04f, size.height * 0.25f),
+                    size = Size(size.width * 1.08f, size.height * 0.75f),
+                )
+            }
+        }
+
+        // Physical book silhouette: right stacked page-edge + front hardcover with spine crease
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.68f)
+                .shadow(
+                    elevation = if (isLifted) 18.dp else 6.dp,
+                    shape = RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 6.dp, bottomEnd = 6.dp),
+                    ambientColor = Color.Black.copy(alpha = if (isDark) 0.65f else 0.30f),
+                    spotColor = Color.Black.copy(alpha = if (isDark) 0.72f else 0.36f),
+                )
+        ) {
+            // Subtle cream paper-page edge visible along the right 2.5dp
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp, topEnd = 6.dp, bottomEnd = 6.dp))
+                    .background(if (isDark) Color(0xFFD2CBC0) else Color(0xFFF6F1E6))
+            )
+            BookCoverView(
+                book = book,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(end = 2.5.dp),
+                cornerRadius = 4.dp,
+                showFinishedBadge = true,
+                transitionPriority = 2,
+                onBoundsMeasured = { coverBounds = it },
+            )
+            // Classic hardcover binding spine groove along the left edge
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(end = 2.5.dp)
+                    .clip(RoundedCornerShape(4.dp))
+            ) {
+                val spineW = 6.dp.toPx()
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0.00f to Color.Black.copy(alpha = 0.24f),
+                        0.32f to Color.White.copy(alpha = 0.18f),
+                        0.60f to Color.Black.copy(alpha = 0.16f),
+                        1.00f to Color.Transparent,
+                        startX = 0f,
+                        endX = spineW,
+                    ),
+                    size = Size(spineW, size.height)
+                )
+                // Delicate top specular catchlight
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.16f),
+                    size = Size(size.width, 1.dp.toPx()),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                )
+            }
+
+            // Quiet frosted progress / "新增" badge at top-left
+            if (book.isNew && book.progressPercent == 0 && !book.isFinished) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 7.dp, top = 5.dp)
+                        .clip(CircleShape)
+                        .background(colors.accentBlue.copy(alpha = 0.92f))
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                ) {
+                    Text("新增", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                }
+            } else if (book.progressPercent > 0 && !book.isFinished) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 7.dp, top = 5.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                ) {
+                    Text("${book.progressPercent}%", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            if (selectionMode) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (isSelected) colors.accentBlue else Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookshelfStandingSeriesItem(
+    seriesName: String,
+    books: List<BookEntity>,
+    isDark: Boolean,
+    isLifted: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale = rememberApplePressScale(interaction, pressedScale = 0.96f)
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(10.dp)
+                .offset(y = 3.dp)
+        ) {
+            if (!isLifted) {
+                drawOval(
+                    brush = Brush.radialGradient(
+                        0.0f to Color.Black.copy(alpha = if (isDark) 0.62f else 0.34f),
+                        0.70f to Color.Black.copy(alpha = if (isDark) 0.26f else 0.12f),
+                        1.0f to Color.Transparent,
+                    ),
+                    topLeft = Offset(-size.width * 0.04f, size.height * 0.25f),
+                    size = Size(size.width * 1.08f, size.height * 0.75f),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.68f)
+        ) {
+            books.getOrNull(1)?.let { second ->
+                BookCoverView(
+                    book = second,
+                    modifier = Modifier
+                        .fillMaxSize(0.92f)
+                        .align(Alignment.TopEnd),
+                    cornerRadius = 5.dp,
+                    trackForTransition = false,
+                )
+            }
+            BookCoverView(
+                book = books.first(),
+                modifier = Modifier
+                    .fillMaxSize(0.92f)
+                    .align(Alignment.BottomStart),
+                cornerRadius = 5.dp,
+                trackForTransition = false,
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(5.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text("${books.size} 册", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/**
  * Matches Screenshot 5 & Video 00:02: popover content inside the single-container Liquid Glass Morph Button.
  */
 @Composable
@@ -1443,7 +2165,7 @@ private fun LibraryLiquidGlassMenuContent(
                 modifier = Modifier.padding(vertical = 4.dp, horizontal = 16.dp)
             )
 
-            // Draggable Liquid Glass View Mode Switcher (网格 / 列表)
+            // Draggable Liquid Glass View Mode Switcher (书架 / 网格 / 列表)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1458,13 +2180,13 @@ private fun LibraryLiquidGlassMenuContent(
                     modifier = Modifier.padding(start = 4.dp)
                 )
                 LiquidGlassSegmentedControl(
-                    items = listOf("网格", "列表"),
-                    selectedIndex = if (viewMode == LibraryViewMode.GRID) 0 else 1,
+                    items = LibraryViewMode.entries.map { it.label },
+                    selectedIndex = LibraryViewMode.entries.indexOf(viewMode).coerceAtLeast(0),
                     onSelect = { idx ->
-                        onChangeViewMode(if (idx == 0) LibraryViewMode.GRID else LibraryViewMode.LIST)
+                        onChangeViewMode(LibraryViewMode.entries[idx])
                     },
                     cornerRadius = 12.dp,
-                    fontSizeSp = 12.5f,
+                    fontSizeSp = 12f,
                     itemHeight = 32.dp,
                     accentPill = true,
                 )

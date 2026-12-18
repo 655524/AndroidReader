@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +113,8 @@ import com.sakana.reader.data.local.BookmarkEntity
 import com.sakana.reader.data.local.PdfInkStrokeEntity
 import com.sakana.reader.data.model.EpubChapterInfo
 import com.sakana.reader.data.model.HighlightColor
+import com.sakana.reader.data.model.ReaderSettings
+import com.sakana.reader.data.model.TapZoneAction
 import com.sakana.reader.data.repository.BookRepository
 import com.sakana.reader.engine.NormalizedPoint
 import com.sakana.reader.engine.PdfEngine
@@ -144,10 +147,12 @@ fun PdfReaderScreen(
     book: BookEntity,
     repo: BookRepository,
     isDarkTheme: Boolean,
+    settings: ReaderSettings = ReaderSettings(),
     onToggleDarkTheme: (Boolean) -> Unit,
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit,
     suppressSystemBarHide: Boolean = false,
+    onRegisterVolumeKeyHandler: (((Boolean) -> Boolean)?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -241,6 +246,32 @@ fun PdfReaderScreen(
             onShowMessage("今日阅读目标已达成！")
         }
     )
+
+    val latestSettings by rememberUpdatedState(settings)
+    val latestCurrentPage by rememberUpdatedState(currentPage)
+    val pdfVolumeKeyCanTurn = settings.volumeKeyPaging &&
+        !showChrome && !markupMode && !showOverviewSheet && !showAnnotationsSheet &&
+        pendingBoxLocator == null && editingAnnotation == null
+    DisposableEffect(pdfVolumeKeyCanTurn, settings.volumeKeyInvert) {
+        if (pdfVolumeKeyCanTurn) {
+            onRegisterVolumeKeyHandler { isVolumeUp ->
+                markPdfActive()
+                val forward = if (latestSettings.volumeKeyInvert) isVolumeUp else !isVolumeUp
+                val cur = latestCurrentPage
+                if (forward && cur < totalPages - 1) {
+                    currentPage = cur + 1
+                } else if (!forward && cur > 0) {
+                    currentPage = cur - 1
+                }
+                true
+            }
+        } else {
+            onRegisterVolumeKeyHandler(null)
+        }
+        onDispose {
+            onRegisterVolumeKeyHandler(null)
+        }
+    }
 
     val pdfSurfaceBg by animateColorAsState(
         targetValue = if (invertDark) Color(0xFF0A0A0C) else Color(0xFFE5E5EA),
@@ -379,10 +410,12 @@ fun PdfReaderScreen(
                                             showChrome = false
                                         } else if (zoomScale <= 1.05f) {
                                             val rx = pos.x / size.width.coerceAtLeast(1)
-                                            when {
-                                                rx < 0.24f && currentPage > 0 -> currentPage--
-                                                rx > 0.76f && currentPage < totalPages - 1 -> currentPage++
-                                                else -> showChrome = true
+                                            val ry = pos.y / size.height.coerceAtLeast(1)
+                                            when (latestSettings.resolveTapAction(rx, ry)) {
+                                                TapZoneAction.PREV_PAGE -> if (currentPage > 0) currentPage--
+                                                TapZoneAction.NEXT_PAGE -> if (currentPage < totalPages - 1) currentPage++
+                                                TapZoneAction.TOGGLE_MENU -> showChrome = true
+                                                TapZoneAction.NONE -> Unit
                                             }
                                         } else {
                                             showChrome = true
