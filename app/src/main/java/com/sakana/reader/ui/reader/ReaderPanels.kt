@@ -1829,7 +1829,8 @@ private fun SliderSettingRow(
             value = norm,
             onValueChange = { f ->
                 onChange((range.start + f * span).coerceIn(range.start, range.endInclusive))
-            }
+            },
+            scrollSafe = true,
         )
     }
 }

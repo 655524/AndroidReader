@@ -499,8 +499,8 @@ private fun StatsModeTogglePill(
     onSelect: (Int) -> Unit,
 ) {
     val colors = ReaderTheme.colors
-    val shellBg = if (colors.isDark) Color(0xFF1C1D22) else Color(0xFFE7EBF3)
-    val shellBorder = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.12f)
+    val shellBg = if (colors.isDark) Color(0xFF1C1D22) else Color(0xFFF3F5F8)
+    val shellBorder = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.15f)
     val activeBg = if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.White
 
     Row(

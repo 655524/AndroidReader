@@ -88,7 +88,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -198,7 +197,7 @@ fun LiquidGlassSurface(
         val isLightCrystal = !colors.isDark && crystalClear
         val surfaceTint = remember(colors.isDark, strongTint, crystalClear) {
             if (crystalClear) {
-                if (colors.isDark) Color(0x20121216) else Color(0xBAE7EBF3)
+                if (colors.isDark) Color(0x20121216) else Color(0xA6FDFDFF)
             } else if (colors.isDark) {
                 if (strongTint) Color(0x5A15151A) else Color(0x2C15151A)
             } else {
@@ -207,12 +206,12 @@ fun LiquidGlassSurface(
         }
         val topCausticSheen = remember(colors.isDark, crystalClear) {
             if (!colors.isDark && crystalClear) {
-                // Diagonal top-left specular glow -> bottom-right subtle shade (never bottom-center!)
+                // Airy diagonal top-left specular glow -> whisper-light bottom-right depth
                 Brush.linearGradient(
-                    0.00f to Color.White.copy(alpha = 0.44f),
+                    0.00f to Color.White.copy(alpha = 0.28f),
                     0.36f to Color.Transparent,
-                    0.74f to Color.Transparent,
-                    1.00f to Color.Black.copy(alpha = 0.11f),
+                    0.78f to Color.Transparent,
+                    1.00f to Color.Black.copy(alpha = 0.035f),
                     start = Offset.Zero,
                     end = Offset.Infinite,
                 )
@@ -246,12 +245,11 @@ fun LiquidGlassSurface(
                     )
                 )
             } else if (crystalClear) {
-                // Continuous delicate dark hairline around entire circle -> deepest at exact bottom-right!
+                // Fine airy light-black hairline matching glass popover cards, gently deepest at bottom-right
                 Brush.linearGradient(
                     0.00f to Color.Black.copy(alpha = 0.13f),
-                    0.34f to Color.Black.copy(alpha = 0.18f),
-                    0.70f to Color.Black.copy(alpha = 0.26f),
-                    1.00f to Color.Black.copy(alpha = 0.38f),
+                    0.45f to Color.Black.copy(alpha = 0.17f),
+                    1.00f to Color.Black.copy(alpha = 0.24f),
                     start = Offset.Zero,
                     end = Offset.Infinite,
                 )
@@ -281,9 +279,9 @@ fun LiquidGlassSurface(
                     brightness = if (colors.isDark) {
                         if (crystalClear) 0.03f else 0.02f
                     } else {
-                        if (crystalClear) -0.045f else -0.01f
+                        if (crystalClear) 0.015f else -0.01f
                     },
-                    contrast = if (crystalClear) 1.045f else 1.025f,
+                    contrast = 1.025f,
                     saturation = if (colors.isDark) 1.12f else 1.08f,
                 )
                 blur(blurRadius.toPx())
@@ -350,11 +348,11 @@ fun LiquidGlassSurface(
                         blendMode = BlendMode.Plus,
                     )
                 } else if (crystalClear) {
-                    // Punch-out shifted (-1.6, -1.6) so inner shadow crescent hugs the exact bottom-right arc!
+                    // Whisper-light concave glass shadow hugging the bottom-right arc
                     InnerShadow(
-                        radius = 7.5.dp,
-                        offset = DpOffset((-1.6).dp, (-1.6).dp),
-                        color = Color.Black.copy(alpha = 0.15f),
+                        radius = 7.0.dp,
+                        offset = DpOffset((-1.2).dp, (-1.2).dp),
+                        color = Color.Black.copy(alpha = 0.055f),
                     )
                 } else {
                     InnerShadow(
@@ -380,7 +378,7 @@ fun LiquidGlassSurface(
                 .clip(shape)
                 .border(
                     width = when {
-                        isLightCrystal -> 0.95.dp
+                        isLightCrystal -> 0.85.dp
                         !colors.isDark -> 0.8.dp
                         else -> 0.6.dp
                     },
@@ -406,9 +404,8 @@ fun LiquidGlassSurface(
             } else if (isLightFallbackCircle) {
                 Brush.linearGradient(
                     0.00f to Color.Black.copy(alpha = 0.13f),
-                    0.38f to Color.Black.copy(alpha = 0.17f),
-                    0.74f to Color.Black.copy(alpha = 0.24f),
-                    1.00f to Color.Black.copy(alpha = 0.34f),
+                    0.45f to Color.Black.copy(alpha = 0.17f),
+                    1.00f to Color.Black.copy(alpha = 0.24f),
                     start = Offset.Zero,
                     end = Offset.Infinite,
                 )
@@ -433,10 +430,10 @@ fun LiquidGlassSurface(
                 )
             } else if (isLightFallbackCircle) {
                 Brush.linearGradient(
-                    0.00f to Color.White.copy(alpha = 0.44f),
+                    0.00f to Color.White.copy(alpha = 0.28f),
                     0.38f to Color.Transparent,
-                    0.76f to Color.Transparent,
-                    1.00f to Color.Black.copy(alpha = 0.08f),
+                    0.78f to Color.Transparent,
+                    1.00f to Color.Black.copy(alpha = 0.03f),
                     start = Offset.Zero,
                     end = Offset.Infinite,
                 )
@@ -1060,14 +1057,24 @@ fun AppleSlimSlider(
     trackHeightActive: Dp = 6.2.dp,
     thumbWidth: Dp = 24.dp,
     thumbHeight: Dp = 16.dp,
+    scrollSafe: Boolean = false,
 ) {
     val colors = ReaderTheme.colors
+    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val clamped = value.coerceIn(0f, 1f)
     var widthPx by remember { mutableFloatStateOf(1f) }
     var isInteracting by remember { mutableStateOf(false) }
+    var isLocalDragging by remember { mutableStateOf(false) }
+    var localDragValue by remember { mutableFloatStateOf(clamped) }
+    val latestClamped by rememberUpdatedState(clamped)
     val latestOnChange by rememberUpdatedState(onValueChange)
     val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
+    val thumbWidthPx = with(density) { thumbWidth.toPx() }
+    val thumbHitHalfPx = with(density) { 28.dp.toPx() }
+    val offsetBlendDistPx = with(density) { 36.dp.toPx() }
+
+    val displayValue = if (isLocalDragging) localDragValue else clamped
 
     val activeProgress by animateFloatAsState(
         targetValue = if (isInteracting) 1f else 0f,
@@ -1083,13 +1090,29 @@ fun AppleSlimSlider(
             .fillMaxWidth()
             .height(32.dp)
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .pointerInput(Unit) {
+            .pointerInput(scrollSafe, thumbWidthPx) {
+                val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    isInteracting = true
+                    if (down.isConsumed) return@awaitEachGesture
+
+                    val travelPx = (widthPx - thumbWidthPx).coerceAtLeast(1f)
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    val startVal = latestClamped
+                    val currentThumbCenterX = thumbWidthPx * 0.5f + startVal * travelPx
+                    val initialThumbOffset = startX - currentThumbCenterX
+                    val startedNearThumb = abs(initialThumbOffset) <= thumbHitHalfPx
+
+                    var isDragging = false
+                    var dragAnchorX = startX
+                    var dragAnchorVal = startVal
+                    var exceededSlop = false
                     var lastHitEdge = -1
-                    fun emitAt(x: Float) {
-                        val next = (x / widthPx).coerceIn(0f, 1f)
+
+                    fun emitNorm(rawNorm: Float) {
+                        val next = rawNorm.coerceIn(0f, 1f)
+                        localDragValue = next
                         val edge = when {
                             next <= 0.002f -> 0
                             next >= 0.998f -> 1
@@ -1101,19 +1124,94 @@ fun AppleSlimSlider(
                         lastHitEdge = edge
                         latestOnChange(next)
                     }
-                    emitAt(down.position.x)
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            isInteracting = false
-                            latestOnFinished()
-                            break
+
+                    fun computeDragNorm(x: Float): Float {
+                        return if (!scrollSafe) {
+                            (x - thumbWidthPx * 0.5f) / travelPx
+                        } else if (startedNearThumb) {
+                            // Zero-jump start when grabbing thumb, smoothly aligning to finger center over 36dp
+                            val blend = (abs(x - startX) / offsetBlendDistPx).coerceIn(0f, 1f)
+                            val targetCenterX = x - initialThumbOffset * (1f - blend)
+                            (targetCenterX - thumbWidthPx * 0.5f) / travelPx
+                        } else {
+                            // Started away from thumb in scrollSafe mode: relative fine-tune without teleporting!
+                            dragAnchorVal + (x - dragAnchorX) / travelPx
                         }
-                        if (change.positionChange() != Offset.Zero) {
-                            change.consume()
-                            emitAt(change.position.x)
+                    }
+
+                    if (!scrollSafe && startedNearThumb) {
+                        isInteracting = true
+                    }
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+
+                            if (!change.pressed) {
+                                if (isDragging) {
+                                    isInteracting = false
+                                    isLocalDragging = false
+                                    latestOnFinished()
+                                } else if (!scrollSafe && !exceededSlop && !change.isConsumed) {
+                                    // Intentional tap on non-scrollable bars (progress / brightness)
+                                    emitNorm((change.position.x - thumbWidthPx * 0.5f) / travelPx)
+                                    latestOnFinished()
+                                    isInteracting = false
+                                } else {
+                                    isInteracting = false
+                                }
+                                break
+                            }
+
+                            if (!isDragging) {
+                                if (change.isConsumed) {
+                                    isInteracting = false
+                                    break
+                                }
+                                val dx = change.position.x - startX
+                                val dy = change.position.y - startY
+                                val absDx = abs(dx)
+                                val absDy = abs(dy)
+
+                                val vertThreshold = if (scrollSafe) touchSlop * 0.55f else touchSlop * 0.85f
+                                val horizThreshold = if (scrollSafe) {
+                                    if (startedNearThumb) touchSlop * 0.65f else touchSlop * 1.10f
+                                } else {
+                                    touchSlop * 0.45f
+                                }
+
+                                if (absDy > vertThreshold && absDy >= absDx * (if (scrollSafe) 0.85f else 1.15f)) {
+                                    // Vertical scroll intent: immediately yield to parent scrollable!
+                                    exceededSlop = true
+                                    isInteracting = false
+                                    break
+                                }
+
+                                if (absDx > horizThreshold && absDx > absDy * (if (scrollSafe) 1.30f else 1.05f)) {
+                                    exceededSlop = true
+                                    isDragging = true
+                                    isInteracting = true
+                                    isLocalDragging = true
+                                    dragAnchorX = change.position.x
+                                    dragAnchorVal = startVal
+                                    localDragValue = startVal
+                                    change.consume()
+                                    if (scrollSafe) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    emitNorm(computeDragNorm(change.position.x))
+                                }
+                            } else {
+                                if (change.positionChange() != Offset.Zero) {
+                                    change.consume()
+                                    emitNorm(computeDragNorm(change.position.x))
+                                }
+                            }
                         }
+                    } finally {
+                        isInteracting = false
+                        isLocalDragging = false
                     }
                 }
             },
@@ -1133,7 +1231,7 @@ fun AppleSlimSlider(
         // Active accent progress fill with subtle top luminous gloss
         Box(
             modifier = Modifier
-                .fillMaxWidth(clamped.coerceAtLeast(0.006f))
+                .fillMaxWidth(displayValue.coerceAtLeast(0.006f))
                 .height(trackHeightDp)
                 .clip(CircleShape)
                 .background(
@@ -1173,7 +1271,7 @@ fun AppleSlimSlider(
             )
             Box(
                 modifier = Modifier
-                    .offset(x = maxTravel * clamped)
+                    .offset(x = maxTravel * displayValue)
                     .size(width = thumbW, height = thumbH)
                     .graphicsLayer {
                         scaleX = thumbScaleX
@@ -1359,76 +1457,116 @@ fun LiquidGlassSegmentedControl(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(count, totalWidthPx) {
+                        val touchSlop = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
-                            var totalDragX = 0f
+                            if (down.isConsumed) return@awaitEachGesture
+                            val startX = down.position.x
+                            val startY = down.position.y
                             var isScrubbing = false
+                            var cancelledByScroll = false
+                            var movedPastSlop = false
                             var lastTickIdx = latestSelected
-                            isPressedOrDragging = true
                             rawDragVelocity = 0f
 
-                            val downIdx = (down.position.x / itemWidthPx).toInt().coerceIn(0, count - 1)
-                            if (downIdx != latestSelected) {
-                                previewIndex = downIdx
-                                lastTickIdx = downIdx
-                                scope.launch {
-                                    slideAnim.animateTo(
-                                        downIdx.toFloat(),
-                                        spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
-                                    )
-                                }
+                            // Only swell glass lens immediately if pressing the active pill; avoid jumping on vertical scroll!
+                            val downIdx = (startX / itemWidthPx).toInt().coerceIn(0, count - 1)
+                            if (downIdx == latestSelected) {
+                                isPressedOrDragging = true
                             }
 
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) {
-                                    val finalIdx = if (isScrubbing) {
-                                        slideAnim.value.roundToInt().coerceIn(0, count - 1)
-                                    } else {
-                                        (change.position.x / itemWidthPx).toInt().coerceIn(0, count - 1)
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) {
+                                        isPressedOrDragging = false
+                                        rawDragVelocity = 0f
+                                        if (!cancelledByScroll && !change.isConsumed) {
+                                            val finalIdx = if (isScrubbing) {
+                                                slideAnim.value.roundToInt().coerceIn(0, count - 1)
+                                            } else if (!movedPastSlop) {
+                                                (change.position.x / itemWidthPx).toInt().coerceIn(0, count - 1)
+                                            } else {
+                                                latestSelected
+                                            }
+                                            previewIndex = finalIdx
+                                            if (finalIdx != latestSelected) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                latestOnSelect(finalIdx)
+                                            }
+                                            scope.launch {
+                                                slideAnim.animateTo(
+                                                    targetValue = finalIdx.toFloat(),
+                                                    animationSpec = spring(
+                                                        dampingRatio = 0.70f,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    )
+                                                )
+                                            }
+                                        } else {
+                                            previewIndex = latestSelected
+                                            scope.launch {
+                                                slideAnim.animateTo(
+                                                    targetValue = latestSelected.toFloat(),
+                                                    animationSpec = spring(
+                                                        dampingRatio = 0.72f,
+                                                        stiffness = Spring.StiffnessMedium
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        break
                                     }
-                                    isPressedOrDragging = false
-                                    rawDragVelocity = 0f
-                                    previewIndex = finalIdx
-                                    if (finalIdx != latestSelected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        latestOnSelect(finalIdx)
-                                    }
-                                    scope.launch {
-                                        slideAnim.animateTo(
-                                            targetValue = finalIdx.toFloat(),
-                                            animationSpec = spring(
-                                                dampingRatio = 0.70f,
-                                                stiffness = Spring.StiffnessMediumLow
-                                            )
-                                        )
-                                    }
-                                    break
-                                }
 
-                                val delta = change.positionChange()
-                                totalDragX += abs(delta.x)
-                                if (!isScrubbing && totalDragX > 6f) {
-                                    isScrubbing = true
-                                }
-                                if (isScrubbing) {
-                                    change.consume()
-                                    val velSample = (delta.x / itemWidthPx * 6.5f).coerceIn(-1f, 1f)
-                                    rawDragVelocity = (rawDragVelocity * 0.65f + velSample * 0.35f).coerceIn(-1f, 1f)
-                                    dragMoveStamp++
+                                    val dx = change.position.x - startX
+                                    val dy = change.position.y - startY
+                                    if (!isScrubbing) {
+                                        if (change.isConsumed || (abs(dy) > touchSlop * 0.65f && abs(dy) > abs(dx) * 1.05f)) {
+                                            // Parent vertical scroll claimed gesture: restore committed selection & yield!
+                                            cancelledByScroll = true
+                                            movedPastSlop = true
+                                            isPressedOrDragging = false
+                                            previewIndex = latestSelected
+                                            scope.launch {
+                                                slideAnim.animateTo(
+                                                    targetValue = latestSelected.toFloat(),
+                                                    animationSpec = spring(
+                                                        dampingRatio = 0.72f,
+                                                        stiffness = Spring.StiffnessMedium
+                                                    )
+                                                )
+                                            }
+                                            break
+                                        }
+                                        if (abs(dx) > touchSlop * 0.65f && abs(dx) > abs(dy) * 1.25f) {
+                                            isScrubbing = true
+                                            movedPastSlop = true
+                                            isPressedOrDragging = true
+                                        }
+                                    }
+                                    if (isScrubbing) {
+                                        val delta = change.positionChange()
+                                        change.consume()
+                                        val velSample = (delta.x / itemWidthPx * 6.5f).coerceIn(-1f, 1f)
+                                        rawDragVelocity = (rawDragVelocity * 0.65f + velSample * 0.35f).coerceIn(-1f, 1f)
+                                        dragMoveStamp++
 
-                                    val rawSlot = (change.position.x - itemWidthPx * 0.5f) / itemWidthPx
-                                    val clampedSlot = rawSlot.coerceIn(-0.08f, (count - 1) + 0.08f)
-                                    scope.launch { slideAnim.snapTo(clampedSlot) }
+                                        val rawSlot = (change.position.x - itemWidthPx * 0.5f) / itemWidthPx
+                                        val clampedSlot = rawSlot.coerceIn(-0.08f, (count - 1) + 0.08f)
+                                        scope.launch { slideAnim.snapTo(clampedSlot) }
 
-                                    val hoveredIdx = clampedSlot.roundToInt().coerceIn(0, count - 1)
-                                    if (hoveredIdx != lastTickIdx) {
-                                        lastTickIdx = hoveredIdx
-                                        previewIndex = hoveredIdx
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val hoveredIdx = clampedSlot.roundToInt().coerceIn(0, count - 1)
+                                        if (hoveredIdx != lastTickIdx) {
+                                            lastTickIdx = hoveredIdx
+                                            previewIndex = hoveredIdx
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                     }
                                 }
+                            } finally {
+                                isPressedOrDragging = false
+                                rawDragVelocity = 0f
                             }
                         }
                     }
@@ -1926,17 +2064,17 @@ fun LiquidGlassMorphCard(
     val surfaceTint = remember(colors.isDark, darkSurfaceAlpha, lightSurfaceAlpha, isLightOrb) {
         when {
             colors.isDark -> Color(0xFF141418).copy(alpha = darkSurfaceAlpha)
-            isLightOrb -> Color(0xFFE7EBF3).copy(alpha = lightSurfaceAlpha.coerceAtLeast(0.73f))
+            isLightOrb -> Color(0xFFFDFDFF).copy(alpha = lightSurfaceAlpha.coerceAtLeast(0.65f))
             else -> Color(0xFFFDFDFF).copy(alpha = lightSurfaceAlpha)
         }
     }
     val topCausticSheen = remember(colors.isDark, isLightOrb) {
         if (isLightOrb) {
             Brush.linearGradient(
-                0.00f to Color.White.copy(alpha = 0.44f),
+                0.00f to Color.White.copy(alpha = 0.28f),
                 0.36f to Color.Transparent,
-                0.74f to Color.Transparent,
-                1.00f to Color.Black.copy(alpha = 0.11f),
+                0.78f to Color.Transparent,
+                1.00f to Color.Black.copy(alpha = 0.035f),
                 start = Offset.Zero,
                 end = Offset.Infinite,
             )
@@ -1960,12 +2098,11 @@ fun LiquidGlassMorphCard(
                 )
             )
         } else if (isLightOrb) {
-            // Exact match to LiquidGlassCircleButton: unbroken light-black hairline -> deepest strictly at bottom-right!
+            // Exact match to LiquidGlassCircleButton & glass popover cards: airy pale hairline -> gently deepest at bottom-right
             Brush.linearGradient(
                 0.00f to Color.Black.copy(alpha = 0.13f),
-                0.34f to Color.Black.copy(alpha = 0.18f),
-                0.70f to Color.Black.copy(alpha = 0.26f),
-                1.00f to Color.Black.copy(alpha = 0.38f),
+                0.45f to Color.Black.copy(alpha = 0.17f),
+                1.00f to Color.Black.copy(alpha = 0.24f),
                 start = Offset.Zero,
                 end = Offset.Infinite,
             )
@@ -1991,10 +2128,10 @@ fun LiquidGlassMorphCard(
                     colorControls(
                         brightness = when {
                             colors.isDark -> 0.02f
-                            isLightOrb -> -0.045f
+                            isLightOrb -> 0.015f
                             else -> 0.02f
                         },
-                        contrast = if (isLightOrb) 1.045f else 1.03f,
+                        contrast = if (isLightOrb) 1.025f else 1.03f,
                         saturation = if (colors.isDark) 1.12f else 1.08f,
                     )
                     blur(blurRadius.toPx())
@@ -2033,9 +2170,9 @@ fun LiquidGlassMorphCard(
                         )
                     } else if (isLightOrb) {
                         InnerShadow(
-                            radius = 7.5.dp,
-                            offset = DpOffset((-1.6).dp, (-1.6).dp),
-                            color = Color.Black.copy(alpha = 0.15f),
+                            radius = 7.0.dp,
+                            offset = DpOffset((-1.2).dp, (-1.2).dp),
+                            color = Color.Black.copy(alpha = 0.055f),
                         )
                     } else {
                         InnerShadow(
@@ -2054,7 +2191,7 @@ fun LiquidGlassMorphCard(
             .clip(shape)
             .border(
                 width = when {
-                    isLightOrb -> 0.95.dp
+                    isLightOrb -> 0.85.dp
                     !colors.isDark -> 0.85.dp
                     else -> 0.55.dp
                 },
@@ -2068,14 +2205,14 @@ fun LiquidGlassMorphCard(
             .background(
                 when {
                     colors.isDark -> Color(0xE818181C)
-                    isLightOrb -> Color(0xEAE6EAF2)
+                    isLightOrb -> Color(0xDCFDFDFF)
                     else -> Color(0xF0F8F8FC)
                 }
             )
             .background(topCausticSheen)
             .border(
                 width = when {
-                    isLightOrb -> 0.95.dp
+                    isLightOrb -> 0.85.dp
                     !colors.isDark -> 0.85.dp
                     else -> 0.55.dp
                 },
