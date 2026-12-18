@@ -206,23 +206,34 @@ fun LiquidGlassSurface(
             }
         }
         val topCausticSheen = remember(colors.isDark, crystalClear) {
-            Brush.verticalGradient(
-                0.00f to Color.White.copy(
-                    alpha = when {
-                        colors.isDark && crystalClear -> 0.055f
-                        colors.isDark -> 0.042f
-                        crystalClear -> 0.44f
-                        else -> 0.24f
+            if (!colors.isDark && crystalClear) {
+                // Diagonal top-left specular glow -> bottom-right subtle shade (never bottom-center!)
+                Brush.linearGradient(
+                    0.00f to Color.White.copy(alpha = 0.44f),
+                    0.36f to Color.Transparent,
+                    0.74f to Color.Transparent,
+                    1.00f to Color.Black.copy(alpha = 0.11f),
+                    start = Offset.Zero,
+                    end = Offset.Infinite,
+                )
+            } else {
+                Brush.verticalGradient(
+                    0.00f to Color.White.copy(
+                        alpha = when {
+                            colors.isDark && crystalClear -> 0.055f
+                            colors.isDark -> 0.042f
+                            else -> 0.24f
+                        }
+                    ),
+                    0.34f to Color.Transparent,
+                    0.80f to Color.Transparent,
+                    1.00f to if (colors.isDark) {
+                        Color.White.copy(alpha = if (crystalClear) 0.024f else 0.016f)
+                    } else {
+                        Color.Black.copy(alpha = 0.045f)
                     }
-                ),
-                0.34f to Color.Transparent,
-                0.80f to Color.Transparent,
-                1.00f to if (colors.isDark) {
-                    Color.White.copy(alpha = if (crystalClear) 0.024f else 0.016f)
-                } else {
-                    Color.Black.copy(alpha = if (crystalClear) 0.095f else 0.045f)
-                }
-            )
+                )
+            }
         }
         val crispBorder = remember(colors.isDark, crystalClear, strongTint) {
             if (colors.isDark) {
@@ -235,23 +246,23 @@ fun LiquidGlassSurface(
                     )
                 )
             } else if (crystalClear) {
-                // Distinct cool-platinum glass rim so circular orbs & pills stay crisp against pure #FFFFFF paper!
+                // Continuous delicate dark hairline around entire circle -> deepest at exact bottom-right!
                 Brush.linearGradient(
-                    listOf(
-                        Color(0xFF9AA3B5).copy(alpha = 0.42f),
-                        Color(0xFF7D8699).copy(alpha = 0.24f),
-                        Color.Black.copy(alpha = 0.22f),
-                        Color(0xFF8C96A8).copy(alpha = 0.34f),
-                    )
+                    0.00f to Color.Black.copy(alpha = 0.13f),
+                    0.34f to Color.Black.copy(alpha = 0.18f),
+                    0.70f to Color.Black.copy(alpha = 0.26f),
+                    1.00f to Color.Black.copy(alpha = 0.38f),
+                    start = Offset.Zero,
+                    end = Offset.Infinite,
                 )
             } else {
+                // Continuous delicate light-black hairline so glass cards/pills separate crisply from white backgrounds!
                 Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.68f),
-                        Color(0xFF8C94A6).copy(alpha = 0.22f),
-                        Color.Black.copy(alpha = 0.13f),
-                        Color.White.copy(alpha = 0.52f),
-                    )
+                    0.00f to Color.Black.copy(alpha = 0.14f),
+                    0.50f to Color.Black.copy(alpha = 0.17f),
+                    1.00f to Color.Black.copy(alpha = 0.24f),
+                    start = Offset.Zero,
+                    end = Offset.Infinite,
                 )
             }
         }
@@ -283,33 +294,38 @@ fun LiquidGlassSurface(
                     chromaticAberration = chromaticAberration,
                 )
             },
-            highlight = {
-                if (colors.isDark) {
-                    Highlight(
-                        width = if (crystalClear) 0.7.dp else 0.6.dp,
-                        blurRadius = 0.55.dp,
-                        alpha = (0.82f + 0.14f * pressGlow).coerceAtMost(0.96f),
-                        style = HighlightStyle.Default(
-                            color = Color.White.copy(
-                                alpha = ((if (crystalClear) 0.24f else 0.18f) + 0.14f * pressGlow).coerceAtMost(0.42f)
-                            ),
-                            blendMode = BlendMode.Plus,
-                            angle = highlightAngle,
-                            falloff = 1.65f,
+            highlight = if (isLightCrystal) {
+                // Avoid symmetric 180-deg HighlightStyle.Default washing out the bottom-right dark rim
+                null
+            } else {
+                {
+                    if (colors.isDark) {
+                        Highlight(
+                            width = if (crystalClear) 0.7.dp else 0.6.dp,
+                            blurRadius = 0.55.dp,
+                            alpha = (0.82f + 0.14f * pressGlow).coerceAtMost(0.96f),
+                            style = HighlightStyle.Default(
+                                color = Color.White.copy(
+                                    alpha = ((if (crystalClear) 0.24f else 0.18f) + 0.14f * pressGlow).coerceAtMost(0.42f)
+                                ),
+                                blendMode = BlendMode.Plus,
+                                angle = highlightAngle,
+                                falloff = 1.65f,
+                            )
                         )
-                    )
-                } else {
-                    Highlight(
-                        width = if (crystalClear) 0.85.dp else 0.65.dp,
-                        blurRadius = 0.55.dp,
-                        alpha = 0.90f,
-                        style = HighlightStyle.Default(
-                            color = Color.White.copy(alpha = if (crystalClear) 0.72f else 0.56f),
-                            blendMode = BlendMode.SrcOver,
-                            angle = highlightAngle,
-                            falloff = 1.50f,
+                    } else {
+                        Highlight(
+                            width = 0.65.dp,
+                            blurRadius = 0.55.dp,
+                            alpha = 0.90f,
+                            style = HighlightStyle.Default(
+                                color = Color.White.copy(alpha = 0.56f),
+                                blendMode = BlendMode.SrcOver,
+                                angle = highlightAngle,
+                                falloff = 1.50f,
+                            )
                         )
-                    )
+                    }
                 }
             },
             shadow = if (enableOuterShadow) {
@@ -333,11 +349,18 @@ fun LiquidGlassSurface(
                         ),
                         blendMode = BlendMode.Plus,
                     )
+                } else if (crystalClear) {
+                    // Punch-out shifted (-1.6, -1.6) so inner shadow crescent hugs the exact bottom-right arc!
+                    InnerShadow(
+                        radius = 7.5.dp,
+                        offset = DpOffset((-1.6).dp, (-1.6).dp),
+                        color = Color.Black.copy(alpha = 0.15f),
+                    )
                 } else {
                     InnerShadow(
-                        radius = if (crystalClear) 8.5.dp else 9.5.dp,
-                        offset = DpOffset(0.dp, if (crystalClear) 1.8.dp else 1.5.dp),
-                        color = Color.Black.copy(alpha = if (crystalClear) 0.14f else 0.075f),
+                        radius = 9.5.dp,
+                        offset = DpOffset(0.dp, 1.5.dp),
+                        color = Color.Black.copy(alpha = 0.075f),
                     )
                 }
             },
@@ -355,13 +378,22 @@ fun LiquidGlassSurface(
                 .then(scaleModifier)
                 .then(backdropModifier)
                 .clip(shape)
-                .border(width = if (isLightCrystal) 0.85.dp else 0.6.dp, brush = crispBorder, shape = shape)
+                .border(
+                    width = when {
+                        isLightCrystal -> 0.95.dp
+                        !colors.isDark -> 0.8.dp
+                        else -> 0.6.dp
+                    },
+                    brush = crispBorder,
+                    shape = shape
+                )
                 .then(clickModifier),
             content = content
         )
     } else {
         val tintColor = if (strongTint) colors.glassTintStrong else colors.glassTint
-        val borderBrush = remember(colors.isDark) {
+        val isLightFallbackCircle = !colors.isDark && shape == CircleShape
+        val borderBrush = remember(colors.isDark, isLightFallbackCircle) {
             if (colors.isDark) {
                 Brush.linearGradient(
                     colors = listOf(
@@ -371,18 +403,26 @@ fun LiquidGlassSurface(
                         Color.White.copy(alpha = 0.10f),
                     )
                 )
+            } else if (isLightFallbackCircle) {
+                Brush.linearGradient(
+                    0.00f to Color.Black.copy(alpha = 0.13f),
+                    0.38f to Color.Black.copy(alpha = 0.17f),
+                    0.74f to Color.Black.copy(alpha = 0.24f),
+                    1.00f to Color.Black.copy(alpha = 0.34f),
+                    start = Offset.Zero,
+                    end = Offset.Infinite,
+                )
             } else {
                 Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.64f),
-                        Color.White.copy(alpha = 0.28f),
-                        Color.Black.copy(alpha = 0.07f),
-                        Color.White.copy(alpha = 0.50f),
-                    )
+                    0.00f to Color.Black.copy(alpha = 0.14f),
+                    0.50f to Color.Black.copy(alpha = 0.17f),
+                    1.00f to Color.Black.copy(alpha = 0.24f),
+                    start = Offset.Zero,
+                    end = Offset.Infinite,
                 )
             }
         }
-        val innerSheen = remember(colors.isDark) {
+        val innerSheen = remember(colors.isDark, isLightFallbackCircle) {
             if (colors.isDark) {
                 Brush.verticalGradient(
                     colors = listOf(
@@ -390,6 +430,15 @@ fun LiquidGlassSurface(
                         Color.Transparent,
                         Color.Black.copy(alpha = 0.14f),
                     )
+                )
+            } else if (isLightFallbackCircle) {
+                Brush.linearGradient(
+                    0.00f to Color.White.copy(alpha = 0.44f),
+                    0.38f to Color.Transparent,
+                    0.76f to Color.Transparent,
+                    1.00f to Color.Black.copy(alpha = 0.08f),
+                    start = Offset.Zero,
+                    end = Offset.Infinite,
                 )
             } else {
                 Brush.verticalGradient(
@@ -425,7 +474,7 @@ fun LiquidGlassSurface(
                 .background(tintColor)
                 .background(innerSheen)
                 .then(if (pressGlow > 0.005f) Modifier.background(fallbackPressFlash) else Modifier)
-                .border(width = 0.6.dp, brush = borderBrush, shape = shape)
+                .border(width = if (colors.isDark) 0.6.dp else 0.85.dp, brush = borderBrush, shape = shape)
                 .then(clickModifier),
             content = content
         )
@@ -582,12 +631,11 @@ fun LiquidGlassBottomNavBar(
             )
         } else {
             Brush.linearGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.56f),
-                    Color.Black.copy(alpha = 0.065f),
-                    Color.Black.copy(alpha = 0.095f),
-                    Color.White.copy(alpha = 0.36f),
-                )
+                0.00f to Color.Black.copy(alpha = 0.14f),
+                0.50f to Color.Black.copy(alpha = 0.17f),
+                1.00f to Color.Black.copy(alpha = 0.24f),
+                start = Offset.Zero,
+                end = Offset.Infinite,
             )
         }
     }
@@ -690,7 +738,7 @@ fun LiquidGlassBottomNavBar(
                         }
                     )
                     .clip(CircleShape)
-                    .border(width = 0.55.dp, brush = dockBorderBrush, shape = CircleShape)
+                    .border(width = if (colors.isDark) 0.55.dp else 0.85.dp, brush = dockBorderBrush, shape = CircleShape)
             )
 
             // Unclipped interactive layer hosting the overflowing oval lens & tab items
@@ -838,8 +886,8 @@ fun LiquidGlassBottomNavBar(
                                         chromaticAberration = true,
                                     )
                                 },
-                                highlight = {
-                                    if (colors.isDark) {
+                                highlight = if (colors.isDark) {
+                                    {
                                         Highlight(
                                             width = lerp(0.65f, 0.95f, pressProgress).dp,
                                             blurRadius = lerp(0.50f, 0.70f, pressProgress).dp,
@@ -851,19 +899,9 @@ fun LiquidGlassBottomNavBar(
                                                 falloff = lerp(1.60f, 1.28f, pressProgress),
                                             )
                                         )
-                                    } else {
-                                        Highlight(
-                                            width = lerp(0.65f, 0.90f, pressProgress).dp,
-                                            blurRadius = lerp(0.50f, 0.65f, pressProgress).dp,
-                                            alpha = 0.76f,
-                                            style = HighlightStyle.Default(
-                                                color = Color.White.copy(alpha = lerp(0.36f, 0.52f, pressProgress)),
-                                                blendMode = BlendMode.SrcOver,
-                                                angle = dynamicHighlightAngle,
-                                                falloff = lerp(1.60f, 1.35f, pressProgress),
-                                            )
-                                        )
                                     }
+                                } else {
+                                    null
                                 },
                                 shadow = null,
                                 innerShadow = {
@@ -876,9 +914,12 @@ fun LiquidGlassBottomNavBar(
                                         )
                                     } else {
                                         InnerShadow(
-                                            radius = lerp(7.0f, 10.5f, pressProgress).dp,
-                                            offset = DpOffset(0.dp, lerp(1.3f, 2.0f, pressProgress).dp),
-                                            color = Color.Black.copy(alpha = lerp(0.075f, 0.11f, pressProgress)),
+                                            radius = lerp(6.5f, 9.5f, pressProgress).dp,
+                                            offset = DpOffset(
+                                                (-lerp(1.2f, 1.8f, pressProgress)).dp,
+                                                (-lerp(1.2f, 1.8f, pressProgress)).dp
+                                            ),
+                                            color = Color.Black.copy(alpha = lerp(0.11f, 0.14f, pressProgress)),
                                         )
                                     }
                                 },
@@ -886,54 +927,60 @@ fun LiquidGlassBottomNavBar(
                                     if (colors.isDark) {
                                         drawRect(Color.White.copy(alpha = lerp(0.09f, 0.055f, pressProgress)))
                                     } else {
-                                        // Sculpted pearl-mist pill: restrained cool tone on white pages,
-                                        // staying high-contrast and legible over black buttons / dark covers!
-                                        val restAlpha = lerp(0.46f, 0.72f, smoothDarkOverlap)
-                                        val pressedAlpha = lerp(0.28f, 0.52f, smoothDarkOverlap)
-                                        val pillBase = lerpColor(Color(0xFFE0E3EB), Color(0xFFF3F4F8), smoothDarkOverlap)
+                                        // Distinctly sculpted cool slate-glass pill inside the pale dock on light pages,
+                                        // smoothly brightening to crisp pearl frost when scrolling over solid black buttons!
+                                        val restAlpha = lerp(0.58f, 0.86f, smoothDarkOverlap)
+                                        val pressedAlpha = lerp(0.32f, 0.56f, smoothDarkOverlap)
+                                        val pillBase = lerpColor(Color(0xFFC8D0DF), Color(0xFFF6F7FB), smoothDarkOverlap)
                                         drawRect(pillBase.copy(alpha = lerp(restAlpha, pressedAlpha, pressProgress)))
                                     }
-                                    // Curved top-to-bottom internal lens caustic sheen
+                                    // Diagonal top-left catchlight -> bottom-right shade in light mode
                                     drawRect(
-                                        brush = Brush.verticalGradient(
-                                            0.00f to Color.White.copy(
-                                                alpha = if (colors.isDark) {
-                                                    lerp(0.065f, 0.13f, pressProgress)
-                                                } else {
-                                                    lerp(0.14f, 0.22f, pressProgress)
-                                                }
-                                            ),
-                                            0.34f to Color.Transparent,
-                                            0.84f to Color.Transparent,
-                                            1.00f to if (colors.isDark) {
-                                                Color.White.copy(alpha = lerp(0.025f, 0.07f, pressProgress))
-                                            } else {
-                                                Color.Black.copy(alpha = lerp(0.038f, 0.065f, pressProgress))
-                                            },
-                                        )
+                                        brush = if (colors.isDark) {
+                                            Brush.verticalGradient(
+                                                0.00f to Color.White.copy(alpha = lerp(0.065f, 0.13f, pressProgress)),
+                                                0.34f to Color.Transparent,
+                                                0.84f to Color.Transparent,
+                                                1.00f to Color.White.copy(alpha = lerp(0.025f, 0.07f, pressProgress)),
+                                            )
+                                        } else {
+                                            Brush.linearGradient(
+                                                0.00f to Color.White.copy(alpha = lerp(0.32f, 0.42f, pressProgress)),
+                                                0.38f to Color.Transparent,
+                                                0.74f to Color.Transparent,
+                                                1.00f to Color.Black.copy(alpha = lerp(0.075f, 0.105f, pressProgress)),
+                                                start = Offset.Zero,
+                                                end = Offset.Infinite,
+                                            )
+                                        }
                                     )
                                 }
                             )
                             .clip(CircleShape)
                             .border(
-                                width = lerp(0.55f, 0.80f, pressProgress).dp,
-                                brush = Brush.linearGradient(
-                                    colors = if (colors.isDark) {
-                                        listOf(
+                                width = if (colors.isDark) {
+                                    lerp(0.55f, 0.80f, pressProgress).dp
+                                } else {
+                                    lerp(0.85f, 1.05f, pressProgress).dp
+                                },
+                                brush = if (colors.isDark) {
+                                    Brush.linearGradient(
+                                        colors = listOf(
                                             Color.White.copy(alpha = lerp(0.18f, 0.36f, pressProgress)),
                                             Color.White.copy(alpha = lerp(0.055f, 0.11f, pressProgress)),
                                             Color.White.copy(alpha = 0.02f),
                                             Color.White.copy(alpha = lerp(0.11f, 0.24f, pressProgress)),
                                         )
-                                    } else {
-                                        listOf(
-                                            Color.White.copy(alpha = lerp(0.42f, 0.56f, pressProgress)),
-                                            Color.Black.copy(alpha = lerp(0.06f, 0.08f, pressProgress)),
-                                            Color.Black.copy(alpha = lerp(0.085f, 0.11f, pressProgress)),
-                                            Color.White.copy(alpha = lerp(0.32f, 0.44f, pressProgress)),
-                                        )
-                                    }
-                                ),
+                                    )
+                                } else {
+                                    Brush.linearGradient(
+                                        0.00f to Color.Black.copy(alpha = lerp(0.14f, 0.18f, pressProgress)),
+                                        0.45f to Color.Black.copy(alpha = lerp(0.18f, 0.22f, pressProgress)),
+                                        1.00f to Color.Black.copy(alpha = lerp(0.26f, 0.32f, pressProgress)),
+                                        start = Offset.Zero,
+                                        end = Offset.Infinite,
+                                    )
+                                },
                                 shape = CircleShape
                             )
                     )
@@ -1235,7 +1282,7 @@ fun LiquidGlassSegmentedControl(
     val trackShape = RoundedCornerShape(cornerRadius)
     val pillShape = RoundedCornerShape((cornerRadius - 2.5.dp).coerceAtLeast(8.dp))
     val trackBg = if (colors.isDark) Color.White.copy(alpha = 0.085f) else Color.Black.copy(alpha = 0.065f)
-    val trackBorder = if (colors.isDark) Color.White.copy(alpha = 0.075f) else Color.Black.copy(alpha = 0.06f)
+    val trackBorder = if (colors.isDark) Color.White.copy(alpha = 0.075f) else Color.Black.copy(alpha = 0.14f)
 
     val pillFill = when {
         accentPill -> colors.accentBlue.copy(alpha = lerp(0.96f, 0.72f, pressProgress))
@@ -1258,11 +1305,11 @@ fun LiquidGlassSegmentedControl(
             )
         )
         else -> Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = lerp(0.70f, 0.88f, pressProgress)),
-                Color.Black.copy(alpha = lerp(0.06f, 0.11f, pressProgress)),
-                Color.White.copy(alpha = lerp(0.58f, 0.78f, pressProgress)),
-            )
+            0.00f to Color.Black.copy(alpha = lerp(0.13f, 0.17f, pressProgress)),
+            0.55f to Color.Black.copy(alpha = lerp(0.16f, 0.20f, pressProgress)),
+            1.00f to Color.Black.copy(alpha = lerp(0.22f, 0.26f, pressProgress)),
+            start = Offset.Zero,
+            end = Offset.Infinite,
         )
     }
     val pillSheen = Brush.verticalGradient(
@@ -1646,13 +1693,13 @@ fun LiquidGlassBottomSheet(
                 )
             )
         } else {
+            // Continuous delicate light-black hairline around entire glass bottom sheet in Light Mode
             Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.62f),
-                    Color.White.copy(alpha = 0.28f),
-                    Color.Black.copy(alpha = 0.06f),
-                    Color.White.copy(alpha = 0.50f),
-                )
+                0.00f to Color.Black.copy(alpha = 0.15f),
+                0.50f to Color.Black.copy(alpha = 0.18f),
+                1.00f to Color.Black.copy(alpha = 0.25f),
+                start = Offset.Zero,
+                end = Offset.Infinite,
             )
         }
     }
@@ -1700,8 +1747,8 @@ fun LiquidGlassBottomSheet(
                         chromaticAberration = true,
                     )
                 },
-                highlight = {
-                    if (colors.isDark) {
+                highlight = if (colors.isDark) {
+                    {
                         Highlight(
                             width = 0.7.dp,
                             blurRadius = 0.55.dp,
@@ -1713,19 +1760,9 @@ fun LiquidGlassBottomSheet(
                                 falloff = 1.65f,
                             )
                         )
-                    } else {
-                        Highlight(
-                            width = 0.75.dp,
-                            blurRadius = 0.55.dp,
-                            alpha = 0.90f,
-                            style = HighlightStyle.Default(
-                                color = Color.White.copy(alpha = 0.56f),
-                                blendMode = BlendMode.SrcOver,
-                                angle = 45f,
-                                falloff = 1.55f,
-                            )
-                        )
                     }
+                } else {
+                    null
                 },
                 shadow = null,
                 innerShadow = {
@@ -1740,7 +1777,7 @@ fun LiquidGlassBottomSheet(
                         InnerShadow(
                             radius = 10.dp,
                             offset = DpOffset(0.dp, 1.6.dp),
-                            color = Color.Black.copy(alpha = 0.055f),
+                            color = Color.Black.copy(alpha = 0.065f),
                         )
                     }
                 },
@@ -1751,14 +1788,14 @@ fun LiquidGlassBottomSheet(
                 }
             )
             .clip(sheetShape)
-            .border(0.55.dp, rimBrush, sheetShape)
+            .border(if (colors.isDark) 0.55.dp else 0.85.dp, rimBrush, sheetShape)
     } else {
         Modifier
             .graphicsLayer(sheetLayerBlock)
             .clip(sheetShape)
             .background(if (colors.isDark) Color(0xD816161A) else Color(0xE0F7F7FA))
             .background(topSheenBrush)
-            .border(0.55.dp, rimBrush, sheetShape)
+            .border(if (colors.isDark) 0.55.dp else 0.85.dp, rimBrush, sheetShape)
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -1894,22 +1931,23 @@ fun LiquidGlassMorphCard(
         }
     }
     val topCausticSheen = remember(colors.isDark, isLightOrb) {
-        Brush.verticalGradient(
-            0.00f to Color.White.copy(
-                alpha = when {
-                    colors.isDark -> 0.048f
-                    isLightOrb -> 0.44f
-                    else -> 0.17f
-                }
-            ),
-            0.30f to Color.Transparent,
-            0.80f to Color.Transparent,
-            1.00f to if (colors.isDark) {
-                Color.White.copy(alpha = 0.018f)
-            } else {
-                Color.Black.copy(alpha = if (isLightOrb) 0.095f else 0.025f)
-            },
-        )
+        if (isLightOrb) {
+            Brush.linearGradient(
+                0.00f to Color.White.copy(alpha = 0.44f),
+                0.36f to Color.Transparent,
+                0.74f to Color.Transparent,
+                1.00f to Color.Black.copy(alpha = 0.11f),
+                start = Offset.Zero,
+                end = Offset.Infinite,
+            )
+        } else {
+            Brush.verticalGradient(
+                0.00f to Color.White.copy(alpha = if (colors.isDark) 0.048f else 0.17f),
+                0.30f to Color.Transparent,
+                0.80f to Color.Transparent,
+                1.00f to if (colors.isDark) Color.White.copy(alpha = 0.018f) else Color.Black.copy(alpha = 0.025f),
+            )
+        }
     }
     val rimBrush = remember(colors.isDark, isLightOrb) {
         if (colors.isDark) {
@@ -1922,22 +1960,23 @@ fun LiquidGlassMorphCard(
                 )
             )
         } else if (isLightOrb) {
+            // Exact match to LiquidGlassCircleButton: unbroken light-black hairline -> deepest strictly at bottom-right!
             Brush.linearGradient(
-                listOf(
-                    Color(0xFF9AA3B5).copy(alpha = 0.42f),
-                    Color(0xFF7D8699).copy(alpha = 0.24f),
-                    Color.Black.copy(alpha = 0.22f),
-                    Color(0xFF8C96A8).copy(alpha = 0.34f),
-                )
+                0.00f to Color.Black.copy(alpha = 0.13f),
+                0.34f to Color.Black.copy(alpha = 0.18f),
+                0.70f to Color.Black.copy(alpha = 0.26f),
+                1.00f to Color.Black.copy(alpha = 0.38f),
+                start = Offset.Zero,
+                end = Offset.Infinite,
             )
         } else {
+            // Continuous delicate light-black hairline around all Light-Mode Liquid Glass popovers & setting cards!
             Brush.linearGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.62f),
-                    Color.White.copy(alpha = 0.26f),
-                    Color.Black.copy(alpha = 0.08f),
-                    Color.White.copy(alpha = 0.50f),
-                )
+                0.00f to Color.Black.copy(alpha = 0.15f),
+                0.50f to Color.Black.copy(alpha = 0.18f),
+                1.00f to Color.Black.copy(alpha = 0.25f),
+                start = Offset.Zero,
+                end = Offset.Infinite,
             )
         }
     }
@@ -1966,8 +2005,8 @@ fun LiquidGlassMorphCard(
                         chromaticAberration = true,
                     )
                 },
-                highlight = {
-                    if (colors.isDark) {
+                highlight = if (colors.isDark) {
+                    {
                         Highlight(
                             width = 0.7.dp,
                             blurRadius = 0.55.dp,
@@ -1979,19 +2018,9 @@ fun LiquidGlassMorphCard(
                                 falloff = 1.65f,
                             )
                         )
-                    } else {
-                        Highlight(
-                            width = if (isLightOrb) 0.85.dp else 0.75.dp,
-                            blurRadius = 0.55.dp,
-                            alpha = 0.90f,
-                            style = HighlightStyle.Default(
-                                color = Color.White.copy(alpha = if (isLightOrb) 0.72f else 0.56f),
-                                blendMode = BlendMode.SrcOver,
-                                angle = 45f,
-                                falloff = if (isLightOrb) 1.50f else 1.55f,
-                            )
-                        )
                     }
+                } else {
+                    null
                 },
                 shadow = null,
                 innerShadow = {
@@ -2002,11 +2031,17 @@ fun LiquidGlassMorphCard(
                             color = Color.White.copy(alpha = 0.04f),
                             blendMode = BlendMode.Plus,
                         )
+                    } else if (isLightOrb) {
+                        InnerShadow(
+                            radius = 7.5.dp,
+                            offset = DpOffset((-1.6).dp, (-1.6).dp),
+                            color = Color.Black.copy(alpha = 0.15f),
+                        )
                     } else {
                         InnerShadow(
-                            radius = if (isLightOrb) 8.5.dp else 9.5.dp,
-                            offset = DpOffset(0.dp, if (isLightOrb) 1.8.dp else 1.5.dp),
-                            color = Color.Black.copy(alpha = if (isLightOrb) 0.14f else 0.055f),
+                            radius = 9.5.dp,
+                            offset = DpOffset(0.dp, 1.5.dp),
+                            color = Color.Black.copy(alpha = 0.065f),
                         )
                     }
                 },
@@ -2017,7 +2052,15 @@ fun LiquidGlassMorphCard(
                 }
             )
             .clip(shape)
-            .border(if (isLightOrb) 0.85.dp else 0.55.dp, rimBrush, shape)
+            .border(
+                width = when {
+                    isLightOrb -> 0.95.dp
+                    !colors.isDark -> 0.85.dp
+                    else -> 0.55.dp
+                },
+                brush = rimBrush,
+                shape = shape
+            )
     } else {
         Modifier
             .graphicsLayer(layerBlock)
@@ -2030,7 +2073,15 @@ fun LiquidGlassMorphCard(
                 }
             )
             .background(topCausticSheen)
-            .border(if (isLightOrb) 0.85.dp else 0.55.dp, rimBrush, shape)
+            .border(
+                width = when {
+                    isLightOrb -> 0.95.dp
+                    !colors.isDark -> 0.85.dp
+                    else -> 0.55.dp
+                },
+                brush = rimBrush,
+                shape = shape
+            )
     }
 
     Box(
