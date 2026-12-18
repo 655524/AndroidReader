@@ -138,6 +138,7 @@ import com.sakana.reader.ui.home.HomeScreen
 import com.sakana.reader.ui.home.HomeSettingsSheet
 import com.sakana.reader.ui.library.CollectionsAndFilterSheet
 import com.sakana.reader.ui.library.LibraryScreen
+import com.sakana.reader.ui.reader.CustomHighlightColorEditorSheet
 import com.sakana.reader.ui.reader.EpubReaderScreen
 import com.sakana.reader.ui.reader.PdfReaderScreen
 import com.sakana.reader.ui.reader.TapZoneEditorSheet
@@ -392,6 +393,7 @@ private fun ReaderAppRoot(
     var showHomeSettingsSheet by remember { mutableStateOf(false) }
     var homeSettingsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showTapZoneEditorSheet by remember { mutableStateOf(false) }
+    var showHighlightColorSheet by remember { mutableStateOf(false) }
     var showLibraryCollectionsSheet by remember { mutableStateOf(false) }
     var collectionsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
 
@@ -414,6 +416,7 @@ private fun ReaderAppRoot(
         actionSheetBook = null
         showHomeSettingsSheet = false
         showTapZoneEditorSheet = false
+        showHighlightColorSheet = false
         showLibraryCollectionsSheet = false
         closingReaderSnapshot = null
         closingBook = null
@@ -517,9 +520,10 @@ private fun ReaderAppRoot(
     }
 
     // Back-gesture handling for main shell: dismiss any open Liquid Glass sheet, else pop tab history back to Home
-    val anyShellSheetOpen = actionSheetBook != null || showHomeSettingsSheet || showTapZoneEditorSheet || showLibraryCollectionsSheet
+    val anyShellSheetOpen = actionSheetBook != null || showHomeSettingsSheet || showTapZoneEditorSheet || showHighlightColorSheet || showLibraryCollectionsSheet
     BackHandler(enabled = activeReadingBookId == null && transitionPhase == BookTransitionPhase.IDLE_SHELL && (anyShellSheetOpen || tabBackStack.isNotEmpty() || activeTabIndex != 0)) {
         when {
+            showHighlightColorSheet -> showHighlightColorSheet = false
             showTapZoneEditorSheet -> showTapZoneEditorSheet = false
             actionSheetBook != null -> actionSheetBook = null
             showHomeSettingsSheet -> showHomeSettingsSheet = false
@@ -842,6 +846,7 @@ private fun ReaderAppRoot(
                             scope.launch { viewModel.prefs.updateReaderSettings(transform) }
                         },
                         onOpenTapZoneEditor = { showTapZoneEditorSheet = true },
+                        onOpenHighlightColorEditor = { showHighlightColorSheet = true },
                         onImportBooks = {
                             showHomeSettingsSheet = false
                             openBookImport()
@@ -863,6 +868,32 @@ private fun ReaderAppRoot(
                         },
                         onDismiss = { showTapZoneEditorSheet = false },
                         onShowMessage = { viewModel.showToast(it) },
+                    )
+
+                    CustomHighlightColorEditorSheet(
+                        visible = showHighlightColorSheet,
+                        backdrop = shellBackdrop,
+                        customColors = readerSettings.customHighlightColors,
+                        confirmLabel = "保存颜色",
+                        onSaveColor = { custom ->
+                            scope.launch {
+                                viewModel.prefs.updateReaderSettings { cur ->
+                                    val next = cur.customHighlightColors.filterNot { it.id.equals(custom.id, ignoreCase = true) } + custom
+                                    cur.copy(customHighlightColors = next.takeLast(16))
+                                }
+                            }
+                            viewModel.showToast("已保存自定义高亮色「${custom.name}」")
+                            showHighlightColorSheet = false
+                        },
+                        onDeleteColor = { id ->
+                            scope.launch {
+                                viewModel.prefs.updateReaderSettings { cur ->
+                                    cur.copy(customHighlightColors = cur.customHighlightColors.filterNot { it.id.equals(id, ignoreCase = true) })
+                                }
+                            }
+                            viewModel.showToast("已移除自定义高亮色")
+                        },
+                        onDismiss = { showHighlightColorSheet = false },
                     )
 
                     CollectionsAndFilterSheet(
@@ -1014,6 +1045,9 @@ private fun ReaderAppRoot(
                                 repo = viewModel.repo,
                                 isDarkTheme = resolvedDarkTheme,
                                 settings = readerSettings,
+                                onUpdateSettings = { transform ->
+                                    scope.launch { viewModel.prefs.updateReaderSettings(transform) }
+                                },
                                 onToggleDarkTheme = { nextDark ->
                                     viewModel.setAppThemeMode(if (nextDark) AppearanceMode.DARK else AppearanceMode.LIGHT)
                                 },

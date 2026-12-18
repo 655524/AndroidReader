@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TouchApp
@@ -103,6 +104,7 @@ import com.sakana.reader.ui.components.LocalBookCoverBoundsRegistry
 import com.sakana.reader.ui.components.LocalStableStatusBarTop
 import com.sakana.reader.ui.components.rememberAdaptiveCoverCardColors
 import com.sakana.reader.ui.components.rememberApplePressScale
+import com.sakana.reader.ui.reader.CustomHighlightMiniDotsBadge
 import com.sakana.reader.ui.reader.TapZonesMiniGridBadge
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.launch
@@ -1427,6 +1429,7 @@ fun HomeSettingsSheet(
     onChangeAppTheme: (AppearanceMode) -> Unit,
     onUpdateReaderSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onOpenTapZoneEditor: () -> Unit,
+    onOpenHighlightColorEditor: () -> Unit = {},
     onImportBooks: () -> Unit,
     onImportGuide: () -> Unit,
     onImportFont: () -> Unit,
@@ -1442,7 +1445,7 @@ fun HomeSettingsSheet(
         anchorBounds = anchorBounds,
         backdrop = backdrop,
         expandedWidth = 330.dp,
-        expandedHeight = (486 + (if (readerSettings.volumeKeyPaging) 52 else 0) + (customFonts.size.coerceAtMost(3) * 44)).coerceAtMost(620).dp,
+        expandedHeight = (544 + (if (readerSettings.volumeKeyPaging) 52 else 0) + (customFonts.size.coerceAtMost(3) * 44)).coerceAtMost(650).dp,
         expandedCornerRadius = 28.dp,
         onDismiss = onDismiss,
     ) {
@@ -1574,6 +1577,60 @@ fun HomeSettingsSheet(
                         Switch(
                             checked = readerSettings.volumeKeyInvert,
                             onCheckedChange = { c -> onUpdateReaderSettings { it.copy(volumeKeyInvert = c) } }
+                        )
+                    }
+                }
+
+                // Custom Highlight Colors manager
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(glassChipBg)
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                        .clickable {
+                            onDismiss()
+                            onOpenHighlightColorEditor()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = null,
+                            tint = colors.accentBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "自定义高亮颜色",
+                                color = colors.labelPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (readerSettings.customHighlightColors.isEmpty()) "调配专属荧光高亮与彩色下划线" else "已添加 ${readerSettings.customHighlightColors.size} 个自定义色",
+                                color = colors.labelSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CustomHighlightMiniDotsBadge(customColors = readerSettings.customHighlightColors)
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.labelTertiary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }

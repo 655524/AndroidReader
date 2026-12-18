@@ -23,6 +23,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +60,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BrightnessHigh
@@ -71,6 +75,7 @@ import androidx.compose.material.icons.rounded.FormatUnderlined
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
@@ -95,6 +100,7 @@ import com.sakana.reader.ui.components.rememberApplePressScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,8 +118,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
@@ -133,17 +141,25 @@ import com.sakana.reader.data.local.BookmarkEntity
 import com.sakana.reader.data.model.AppearanceMode
 import com.sakana.reader.data.model.BookSearchMatch
 import com.sakana.reader.data.model.BuiltInFonts
+import com.sakana.reader.data.model.CuratedHighlightSwatches
 import com.sakana.reader.data.model.CustomFontItem
+import com.sakana.reader.data.model.CustomHighlightColor
 import com.sakana.reader.data.model.EpubChapterInfo
 import com.sakana.reader.data.model.EpubTocEntry
 import com.sakana.reader.data.model.HighlightColor
 import com.sakana.reader.data.model.PageTurnMode
 import com.sakana.reader.data.model.ReaderPresetTheme
 import com.sakana.reader.data.model.ReaderSettings
+import com.sakana.reader.data.model.ResolvedHighlightStyle
 import com.sakana.reader.data.model.TapZoneAction
 import com.sakana.reader.data.model.TapZonePreset
+import com.sakana.reader.data.model.allHighlightStyles
+import com.sakana.reader.data.model.buildCustomHighlightId
+import com.sakana.reader.data.model.normalizeHexColor
 import com.sakana.reader.data.model.normalizeTapZones
+import com.sakana.reader.data.model.parseColorFromHex
 import com.sakana.reader.data.model.resolveBuiltInFont
+import com.sakana.reader.data.model.resolveHighlightStyle
 import com.sakana.reader.ui.components.LiquidGlassSurface
 import com.sakana.reader.ui.theme.ReaderTheme
 import com.kyant.backdrop.Backdrop
@@ -155,12 +171,14 @@ import kotlin.math.sin
 
 /**
  * Floating Liquid Glass selection annotation toolbar:
- * 5 highlight colors + red underline + search in book + add note + copy + share.
+ * built-in + custom highlight colors + quick custom-color (+) button + search + note + copy + share.
  */
 @Composable
 fun SelectionAnnotationGlassBar(
     backdrop: Backdrop?,
-    onHighlight: (HighlightColor) -> Unit,
+    customColors: List<CustomHighlightColor> = emptyList(),
+    onHighlight: (ResolvedHighlightStyle) -> Unit,
+    onAddCustomColor: () -> Unit = {},
     onSearchInBook: () -> Unit,
     onAddNote: () -> Unit,
     onCopy: () -> Unit,
@@ -169,6 +187,20 @@ fun SelectionAnnotationGlassBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = ReaderTheme.colors
+    val styles = remember(customColors) { allHighlightStyles(customColors) }
+    val rainbowRing = remember {
+        Brush.sweepGradient(
+            listOf(
+                Color(0xFFFF453A),
+                Color(0xFFFFD60A),
+                Color(0xFF30D158),
+                Color(0xFF0A84FF),
+                Color(0xFFBF5AF2),
+                Color(0xFFFF453A),
+            )
+        )
+    }
+
     LiquidGlassSurface(
         backdrop = backdrop,
         shape = RoundedCornerShape(24.dp),
@@ -184,40 +216,44 @@ fun SelectionAnnotationGlassBar(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Row 1: 5 highlight color dots + red underline + dismiss
+            // Row 1: Scrollable highlight colors (built-in + custom) + add custom color (+) + pinned dismiss
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                HighlightColor.entries.forEach { hc ->
-                    if (hc.isUnderline) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(colors.elevatedSurface)
-                                .clickable { onHighlight(hc) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.FormatUnderlined,
-                                contentDescription = hc.displayName,
-                                tint = hc.composeColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(hc.composeColor)
-                                .border(1.5.dp, Color.White.copy(alpha = 0.65f), CircleShape)
-                                .clickable { onHighlight(hc) }
+                Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    styles.forEach { style ->
+                        HighlightSwatchButton(
+                            style = style,
+                            selected = false,
+                            sizeDp = 28.dp,
+                            onClick = { onHighlight(style) }
+                        )
+                    }
+                    // Add Custom Highlight Color (+) pill
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(colors.elevatedSurface)
+                            .border(1.6.dp, rainbowRing, CircleShape)
+                            .clickable(onClick = onAddCustomColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "自定义高亮颜色",
+                            tint = colors.labelPrimary,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(2.dp))
                 IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                     Icon(Icons.Rounded.Close, "关闭", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
                 }
@@ -234,6 +270,66 @@ fun SelectionAnnotationGlassBar(
                 MiniGlassAction(Icons.Rounded.EditNote, "笔记", onAddNote)
                 MiniGlassAction(Icons.Rounded.ContentCopy, "复制", onCopy)
                 MiniGlassAction(Icons.Rounded.Share, "分享", onShare)
+            }
+        }
+    }
+}
+
+internal fun isColorBright(color: Color): Boolean {
+    val luma = 0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
+    return luma > 0.62f
+}
+
+@Composable
+fun HighlightSwatchButton(
+    style: ResolvedHighlightStyle,
+    selected: Boolean,
+    sizeDp: androidx.compose.ui.unit.Dp = 28.dp,
+    onClick: () -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    if (style.isUnderline) {
+        Box(
+            modifier = Modifier
+                .size(sizeDp)
+                .clip(CircleShape)
+                .background(colors.elevatedSurface)
+                .border(
+                    width = if (selected) 2.2.dp else 0.9.dp,
+                    color = if (selected) colors.labelPrimary else style.composeColor.copy(alpha = 0.55f),
+                    shape = CircleShape
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.FormatUnderlined,
+                contentDescription = style.displayName,
+                tint = style.composeColor,
+                modifier = Modifier.size((sizeDp.value * 0.62f).dp)
+            )
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(sizeDp)
+                .clip(CircleShape)
+                .background(style.composeColor)
+                .border(
+                    width = if (selected) 2.2.dp else 1.3.dp,
+                    color = if (selected) colors.labelPrimary else Color.White.copy(alpha = 0.70f),
+                    shape = CircleShape
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = if (isColorBright(style.composeColor)) Color.Black else Color.White,
+                    modifier = Modifier.size((sizeDp.value * 0.56f).dp)
+                )
             }
         }
     }
@@ -293,6 +389,7 @@ fun ReaderMorphGlassControl(
     onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onImportFont: () -> Unit,
     onOpenTapZoneEditor: () -> Unit = {},
+    onOpenHighlightColorEditor: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -716,6 +813,7 @@ fun ReaderMorphGlassControl(
                                         onUpdateSettings = onUpdateSettings,
                                         onImportFont = onImportFont,
                                         onOpenTapZoneEditor = onOpenTapZoneEditor,
+                                        onOpenHighlightColorEditor = onOpenHighlightColorEditor,
                                         onShowMessage = onShowMessage,
                                     )
                                 }
@@ -1452,6 +1550,7 @@ private fun ReaderCustomizeCardContent(
     onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onImportFont: () -> Unit,
     onOpenTapZoneEditor: () -> Unit = {},
+    onOpenHighlightColorEditor: () -> Unit = {},
     onShowMessage: (String) -> Unit,
 ) {
     val colors = ReaderTheme.colors
@@ -1785,6 +1884,61 @@ private fun ReaderCustomizeCardContent(
                 )
             }
 
+            // Custom Highlight Colors manager row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.56f))
+                    .border(
+                        0.7.dp,
+                        if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable(onClick = onOpenHighlightColorEditor)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = colors.accentBlue,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "自定义高亮颜色",
+                            color = colors.labelPrimary,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (settings.customHighlightColors.isEmpty()) "自由调配专属高亮与下划线" else "已添加 ${settings.customHighlightColors.size} 个自定义色",
+                            color = colors.labelSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CustomHighlightMiniDotsBadge(customColors = settings.customHighlightColors)
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
             // Appearance Mode (synced with Home)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("浅色与深色模式（与主页同步）", color = colors.labelSecondary, fontSize = 13.sp)
@@ -1932,6 +2086,7 @@ fun ReaderTocAndAnnotationsSheet(
     currentChapterIndex: Int,
     annotations: List<AnnotationEntity>,
     bookmarks: List<BookmarkEntity>,
+    customColors: List<CustomHighlightColor> = emptyList(),
     initialTab: Int = 0,
     expandOrigin: TransformOrigin = TransformOrigin(0.88f, 0.92f),
     onDismiss: () -> Unit,
@@ -1979,7 +2134,7 @@ fun ReaderTocAndAnnotationsSheet(
         expandOrigin = expandOrigin,
     ) {
         var activeTab by remember(initialTab) { mutableIntStateOf(initialTab) }
-        var colorFilter by remember { mutableStateOf<HighlightColor?>(null) }
+        var colorFilterKey by remember { mutableStateOf<String?>(null) }
         val tocListState = rememberLazyListState()
 
         LaunchedEffect(visible, initialTab) {
@@ -1996,9 +2151,21 @@ fun ReaderTocAndAnnotationsSheet(
             }
         }
 
-        val filteredAnnotations = remember(annotations, colorFilter) {
-            if (colorFilter == null) annotations
-            else annotations.filter { it.colorName == colorFilter!!.name }
+        val availableFilterStyles = remember(customColors, annotations) {
+            val base = allHighlightStyles(customColors).toMutableList()
+            val existingKeys = base.mapTo(HashSet()) { it.storageKey }
+            annotations.forEach { ann ->
+                val resolved = resolveHighlightStyle(ann.colorName, customColors)
+                if (existingKeys.add(resolved.storageKey)) {
+                    base.add(resolved)
+                }
+            }
+            base
+        }
+
+        val filteredAnnotations = remember(annotations, colorFilterKey, customColors) {
+            if (colorFilterKey == null) annotations
+            else annotations.filter { resolveHighlightStyle(it.colorName, customColors).storageKey == colorFilterKey }
         }
 
         Column(
@@ -2122,20 +2289,20 @@ fun ReaderTocAndAnnotationsSheet(
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(if (colorFilter == null) colors.accentBlue else glassCardBg)
+                                    .background(if (colorFilterKey == null) colors.accentBlue else glassCardBg)
                                     .border(
-                                        width = if (colorFilter == null) 0.dp else 0.7.dp,
-                                        color = if (colorFilter == null) Color.Transparent else glassCardBorder,
+                                        width = if (colorFilterKey == null) 0.dp else 0.7.dp,
+                                        color = if (colorFilterKey == null) Color.Transparent else glassCardBorder,
                                         shape = CircleShape
                                     )
-                                    .clickable { colorFilter = null }
+                                    .clickable { colorFilterKey = null }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                Text("全部", color = if (colorFilter == null) Color.White else colors.labelPrimary, fontSize = 12.sp)
+                                Text("全部", color = if (colorFilterKey == null) Color.White else colors.labelPrimary, fontSize = 12.sp)
                             }
                         }
-                        items(HighlightColor.entries) { hc ->
-                            val sel = colorFilter == hc
+                        items(availableFilterStyles, key = { it.storageKey }) { style ->
+                            val sel = colorFilterKey == style.storageKey
                             Row(
                                 modifier = Modifier
                                     .clip(CircleShape)
@@ -2144,7 +2311,7 @@ fun ReaderTocAndAnnotationsSheet(
                                         else glassCardBg
                                     )
                                     .border(if (sel) 1.dp else 0.7.dp, if (sel) colors.accentBlue else glassCardBorder, CircleShape)
-                                    .clickable { colorFilter = if (sel) null else hc }
+                                    .clickable { colorFilterKey = if (sel) null else style.storageKey }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -2152,10 +2319,10 @@ fun ReaderTocAndAnnotationsSheet(
                                     modifier = Modifier
                                         .size(10.dp)
                                         .clip(CircleShape)
-                                        .background(hc.composeColor)
+                                        .background(style.composeColor)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
-                                Text(hc.displayName, color = colors.labelPrimary, fontSize = 12.sp)
+                                Text(style.displayName, color = colors.labelPrimary, fontSize = 12.sp)
                             }
                         }
                     }
@@ -2170,7 +2337,7 @@ fun ReaderTocAndAnnotationsSheet(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(filteredAnnotations, key = { it.id }) { ann ->
-                                val hc = runCatching { HighlightColor.valueOf(ann.colorName) }.getOrDefault(HighlightColor.YELLOW)
+                                val hc = resolveHighlightStyle(ann.colorName, customColors)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -2932,14 +3099,45 @@ fun ReaderSearchSheet(
 fun NoteEditorDialog(
     selectedText: String,
     initialNote: String,
-    initialColor: HighlightColor,
+    initialColorName: String,
+    customColors: List<CustomHighlightColor> = emptyList(),
+    onAddCustomColor: ((CustomHighlightColor) -> Unit)? = null,
     onDismiss: () -> Unit,
-    onSave: (String, HighlightColor) -> Unit,
+    onSave: (String, String) -> Unit,
     onDelete: (() -> Unit)? = null,
 ) {
     val colors = ReaderTheme.colors
     var note by remember { mutableStateOf(initialNote) }
-    var chosenColor by remember { mutableStateOf(initialColor) }
+    val initialResolved = remember(initialColorName, customColors) {
+        resolveHighlightStyle(initialColorName, customColors)
+    }
+    var chosenColorKey by remember(initialResolved.storageKey) { mutableStateOf(initialResolved.storageKey) }
+    var showInlinePicker by remember { mutableStateOf(false) }
+    var inlineHue by remember { mutableFloatStateOf(187f) } // Default 雾海青
+    var inlineSat by remember { mutableFloatStateOf(0.41f) }
+    var inlineVal by remember { mutableFloatStateOf(0.49f) }
+    var inlineHex by remember { mutableStateOf("#4A777D") }
+    var inlineUnderline by remember { mutableStateOf(false) }
+
+    val availableStyles = remember(customColors, initialResolved) {
+        val list = allHighlightStyles(customColors).toMutableList()
+        if (list.none { it.storageKey == initialResolved.storageKey }) {
+            list.add(initialResolved)
+        }
+        list
+    }
+    val rainbowRing = remember {
+        Brush.sweepGradient(
+            listOf(
+                Color(0xFFFF453A),
+                Color(0xFFFFD60A),
+                Color(0xFF30D158),
+                Color(0xFF0A84FF),
+                Color(0xFFBF5AF2),
+                Color(0xFFFF453A),
+            )
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2959,30 +3157,174 @@ fun NoteEditorDialog(
                         .background(colors.elevatedSurface)
                         .padding(10.dp)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    HighlightColor.entries.forEach { hc ->
-                        val isSel = chosenColor == hc
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    availableStyles.forEach { style ->
+                        HighlightSwatchButton(
+                            style = style,
+                            selected = chosenColorKey == style.storageKey,
+                            sizeDp = 28.dp,
+                            onClick = { chosenColorKey = style.storageKey }
+                        )
+                    }
+                    if (onAddCustomColor != null) {
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(if (hc.isUnderline) colors.elevatedSurface else hc.composeColor)
-                                .border(
-                                    width = if (isSel) 2.2.dp else 0.6.dp,
-                                    color = if (isSel) colors.labelPrimary else colors.divider,
-                                    shape = CircleShape
-                                )
-                                .clickable { chosenColor = hc },
+                                .background(colors.elevatedSurface)
+                                .border(1.6.dp, rainbowRing, CircleShape)
+                                .clickable { showInlinePicker = !showInlinePicker },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (hc.isUnderline) {
-                                Icon(Icons.Rounded.FormatUnderlined, null, tint = hc.composeColor, modifier = Modifier.size(16.dp))
-                            } else if (isSel) {
-                                Icon(Icons.Rounded.Check, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                            Icon(
+                                imageVector = if (showInlinePicker) Icons.Rounded.Close else Icons.Rounded.Add,
+                                contentDescription = "自定义颜色",
+                                tint = colors.labelPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = showInlinePicker && onAddCustomColor != null,
+                    enter = expandVertically(tween(180)) + fadeIn(tween(150)),
+                    exit = shrinkVertically(tween(150)) + fadeOut(tween(120)),
+                ) {
+                    val liveColor = remember(inlineHue, inlineSat, inlineVal) {
+                        Color(android.graphics.Color.HSVToColor(floatArrayOf(inlineHue, inlineSat, inlineVal)))
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.elevatedSurface)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Curated quick swatches
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            CuratedHighlightSwatches.forEach { (_, swHex) ->
+                                val swColor = parseColorFromHex(swHex) ?: Color(0xFF4A777D)
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(CircleShape)
+                                        .background(swColor)
+                                        .border(
+                                            width = if (inlineHex.equals(swHex, ignoreCase = true)) 2.dp else 0.8.dp,
+                                            color = if (inlineHex.equals(swHex, ignoreCase = true)) colors.labelPrimary else Color.White.copy(alpha = 0.6f),
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            val hsv = FloatArray(3)
+                                            android.graphics.Color.colorToHSV(android.graphics.Color.parseColor(swHex), hsv)
+                                            inlineHue = hsv[0]
+                                            inlineSat = hsv[1]
+                                            inlineVal = hsv[2]
+                                            inlineHex = swHex
+                                        }
+                                )
+                            }
+                        }
+                        // Compact Hue bar
+                        HueSpectrumBar(
+                            hue = inlineHue,
+                            onHueChange = { h ->
+                                inlineHue = h
+                                val argb = android.graphics.Color.HSVToColor(floatArrayOf(h, inlineSat, inlineVal))
+                                inlineHex = String.format("#%06X", argb and 0xFFFFFF)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(20.dp)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(liveColor)
+                                    .border(1.dp, colors.divider, CircleShape)
+                            )
+                            BasicTextField(
+                                value = inlineHex,
+                                onValueChange = { txt ->
+                                    val filtered = txt.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
+                                    inlineHex = filtered
+                                    normalizeHexColor(filtered)?.let { norm ->
+                                        val hsv = FloatArray(3)
+                                        android.graphics.Color.colorToHSV(android.graphics.Color.parseColor(norm), hsv)
+                                        inlineHue = hsv[0]
+                                        inlineSat = hsv[1]
+                                        inlineVal = hsv[2]
+                                    }
+                                },
+                                singleLine = true,
+                                textStyle = TextStyle(color = colors.labelPrimary, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace),
+                                cursorBrush = SolidColor(colors.accentBlue),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.cardSurface)
+                                    .border(0.7.dp, colors.divider, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (inlineUnderline) colors.accentBlue.copy(alpha = 0.18f) else colors.cardSurface)
+                                    .border(0.7.dp, if (inlineUnderline) colors.accentBlue else colors.divider, RoundedCornerShape(8.dp))
+                                    .clickable { inlineUnderline = !inlineUnderline }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (inlineUnderline) "下划线" else "高亮",
+                                    color = if (inlineUnderline) colors.accentBlue else colors.labelSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.accentBlue)
+                                    .clickable {
+                                        val norm = normalizeHexColor(inlineHex) ?: return@clickable
+                                        val label = CuratedHighlightSwatches.firstOrNull { it.second.equals(norm, ignoreCase = true) }?.first ?: norm
+                                        val created = CustomHighlightColor(
+                                            id = buildCustomHighlightId(norm, inlineUnderline),
+                                            name = label,
+                                            hex = norm,
+                                            isUnderline = inlineUnderline,
+                                        )
+                                        onAddCustomColor?.invoke(created)
+                                        chosenColorKey = created.id
+                                        showInlinePicker = false
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text("选用", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
+
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
@@ -2994,7 +3336,7 @@ fun NoteEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(note.trim(), chosenColor) }) {
+            TextButton(onClick = { onSave(note.trim(), chosenColorKey) }) {
                 Text("保存", color = colors.accentBlue, fontWeight = FontWeight.SemiBold)
             }
         },
@@ -3378,6 +3720,626 @@ fun TapZoneEditorSheet(
             ) {
                 Text(
                     text = "完成",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Tiny color-dots preview badge for custom highlight colors shown inside settings rows.
+ */
+@Composable
+fun CustomHighlightMiniDotsBadge(
+    customColors: List<CustomHighlightColor>,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ReaderTheme.colors
+    val previewColors = remember(customColors) {
+        if (customColors.isNotEmpty()) {
+            customColors.take(4).map { it.toResolvedStyle().composeColor }
+        } else {
+            listOf(Color(0xFF4A777D), Color(0xFFFF7868), Color(0xFFFFD60A))
+        }
+    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy((-4).dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        previewColors.forEach { dotColor ->
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+                    .border(
+                        width = 1.2.dp,
+                        color = if (colors.isDark) Color(0xFF1C1C1E) else Color.White,
+                        shape = CircleShape
+                    )
+            )
+        }
+    }
+}
+
+/**
+ * Smooth 360-degree rainbow Hue spectrum bar (touch-drag & tap, consumes pointer cleanly inside verticalScroll).
+ */
+@Composable
+private fun HueSpectrumBar(
+    hue: Float,
+    onHueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestOnHue = rememberUpdatedState(onHueChange)
+    val rainbowColors = remember {
+        listOf(
+            Color(0xFFFF0000),
+            Color(0xFFFFFF00),
+            Color(0xFF00FF00),
+            Color(0xFF00FFFF),
+            Color(0xFF0000FF),
+            Color(0xFFFF00FF),
+            Color(0xFFFF0000),
+        )
+    }
+
+    Canvas(
+        modifier = modifier
+            .clip(CircleShape)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    latestOnHue.value(((down.position.x / w).coerceIn(0f, 1f)) * 360f)
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        ch.consume()
+                        latestOnHue.value(((ch.position.x / w).coerceIn(0f, 1f)) * 360f)
+                    }
+                }
+            }
+    ) {
+        val radius = size.height / 2f
+        drawRoundRect(
+            brush = Brush.horizontalGradient(rainbowColors),
+            cornerRadius = CornerRadius(radius, radius)
+        )
+        drawRoundRect(
+            color = Color.Black.copy(alpha = 0.12f),
+            cornerRadius = CornerRadius(radius, radius),
+            style = Stroke(width = 0.8.dp.toPx())
+        )
+        val thumbX = ((hue.coerceIn(0f, 360f) / 360f) * (size.width - size.height) + radius)
+            .coerceIn(radius, (size.width - radius).coerceAtLeast(radius))
+        val thumbCenter = Offset(thumbX, size.height / 2f)
+        val thumbColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), 1f, 1f)))
+        drawCircle(
+            color = Color.Black.copy(alpha = 0.25f),
+            radius = radius - 0.5.dp.toPx(),
+            center = thumbCenter + Offset(0f, 0.8.dp.toPx())
+        )
+        drawCircle(
+            color = Color.White,
+            radius = radius - 1.dp.toPx(),
+            center = thumbCenter
+        )
+        drawCircle(
+            color = thumbColor,
+            radius = (radius - 3.2.dp.toPx()).coerceAtLeast(3.dp.toPx()),
+            center = thumbCenter
+        )
+    }
+}
+
+/**
+ * Interactive 2D Saturation (X) x Value (Y) palette for exact color picking.
+ */
+@Composable
+private fun SaturationValuePalette(
+    hue: Float,
+    saturation: Float,
+    value: Float,
+    onChange: (Float, Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestOnChange = rememberUpdatedState(onChange)
+    val pureHueColor = remember(hue) {
+        Color(android.graphics.Color.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), 1f, 1f)))
+    }
+    val selectedColor = remember(hue, saturation, value) {
+        Color(android.graphics.Color.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), saturation.coerceIn(0f, 1f), value.coerceIn(0f, 1f))))
+    }
+
+    Canvas(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val h = size.height.toFloat().coerceAtLeast(1f)
+                    latestOnChange.value(
+                        (down.position.x / w).coerceIn(0f, 1f),
+                        1f - (down.position.y / h).coerceIn(0f, 1f)
+                    )
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        ch.consume()
+                        latestOnChange.value(
+                            (ch.position.x / w).coerceIn(0f, 1f),
+                            1f - (ch.position.y / h).coerceIn(0f, 1f)
+                        )
+                    }
+                }
+            }
+    ) {
+        val corner = CornerRadius(14.dp.toPx(), 14.dp.toPx())
+        // Horizontal white -> pure hue
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(Color.White, pureHueColor)),
+            cornerRadius = corner
+        )
+        // Vertical transparent -> black
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)),
+            cornerRadius = corner
+        )
+        drawRoundRect(
+            color = Color.Black.copy(alpha = 0.12f),
+            cornerRadius = corner,
+            style = Stroke(width = 0.8.dp.toPx())
+        )
+        val cx = (saturation.coerceIn(0f, 1f) * size.width).coerceIn(0f, size.width)
+        val cy = ((1f - value.coerceIn(0f, 1f)) * size.height).coerceIn(0f, size.height)
+        val reticleCenter = Offset(cx, cy)
+        drawCircle(
+            color = Color.Black.copy(alpha = 0.35f),
+            radius = 10.dp.toPx(),
+            center = reticleCenter,
+            style = Stroke(width = 2.6.dp.toPx())
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 9.2.dp.toPx(),
+            center = reticleCenter,
+            style = Stroke(width = 2.2.dp.toPx())
+        )
+        drawCircle(
+            color = selectedColor,
+            radius = 7.dp.toPx(),
+            center = reticleCenter
+        )
+    }
+}
+
+/**
+ * Liquid Glass Custom Highlight Color Picker & Palette Manager Sheet:
+ * - Interactive 2D HSV saturation/value canvas + 360° Hue bar
+ * - Curated reading color swatches (including 雾海青 & 锦鲤橙)
+ * - Direct Hex input (#RRGGBB) + optional custom name + Highlight/Underline toggle
+ * - Live reading text preview on current theme background
+ * - Saved custom colors strip with 1-tap edit & delete
+ */
+@Composable
+fun CustomHighlightColorEditorSheet(
+    visible: Boolean,
+    backdrop: Backdrop?,
+    customColors: List<CustomHighlightColor>,
+    confirmLabel: String = "保存颜色",
+    previewBgColor: Color? = null,
+    previewTextColor: Color? = null,
+    onSaveColor: (CustomHighlightColor) -> Unit,
+    onDeleteColor: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val glassCardBg = if (colors.isDark) Color.White.copy(alpha = 0.095f) else Color.White.copy(alpha = 0.56f)
+    val glassCardBorder = if (colors.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+
+    var hue by remember { mutableFloatStateOf(187f) }
+    var sat by remember { mutableFloatStateOf(0.41f) }
+    var value by remember { mutableFloatStateOf(0.49f) }
+    var hexInput by remember { mutableStateOf("#4A777D") }
+    var nameInput by remember { mutableStateOf("雾海青") }
+    var isUnderline by remember { mutableStateOf(false) }
+
+    fun applyHexToHsv(normHex: String, suggestedName: String? = null) {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(android.graphics.Color.parseColor(normHex), hsv)
+        hue = hsv[0]
+        sat = hsv[1]
+        value = hsv[2]
+        hexInput = normHex
+        if (suggestedName != null) {
+            nameInput = suggestedName
+        }
+    }
+
+    fun syncHexFromHsv(nextH: Float, nextS: Float, nextV: Float) {
+        hue = nextH
+        sat = nextS
+        value = nextV
+        val argb = android.graphics.Color.HSVToColor(floatArrayOf(nextH, nextS, nextV))
+        val norm = String.format("#%06X", argb and 0xFFFFFF)
+        hexInput = norm
+        val matched = CuratedHighlightSwatches.firstOrNull { it.second.equals(norm, ignoreCase = true) }?.first
+        if (matched != null) {
+            nameInput = matched
+        } else if (CuratedHighlightSwatches.any { it.first == nameInput } || nameInput.startsWith("#")) {
+            nameInput = ""
+        }
+    }
+
+    val liveColor = remember(hue, sat, value) {
+        Color(android.graphics.Color.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), value.coerceIn(0f, 1f))))
+    }
+    val liveHex = remember(hue, sat, value) {
+        val argb = android.graphics.Color.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), value.coerceIn(0f, 1f)))
+        String.format("#%06X", argb and 0xFFFFFF)
+    }
+
+    LiquidGlassBottomSheet(
+        visible = visible,
+        backdrop = backdrop,
+        onDismiss = onDismiss,
+        expandOrigin = TransformOrigin(0.5f, 0.94f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "自定义高亮颜色",
+                        color = colors.labelPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "调配专属荧光高亮或彩色下划线，支持全书与批注筛选",
+                        color = colors.labelSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Close, "关闭", tint = colors.labelSecondary, modifier = Modifier.size(19.dp))
+                }
+            }
+
+            // Live reading text preview card
+            val paperBg = previewBgColor ?: if (colors.isDark) Color(0xFF141416) else Color(0xFFFDFCF9)
+            val inkColor = previewTextColor ?: if (colors.isDark) Color(0xFFE5E5EA) else Color(0xFF1A1A1D)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(paperBg)
+                    .border(0.7.dp, glassCardBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                val previewAnnotated = remember(liveColor, isUnderline, inkColor) {
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = inkColor)) {
+                            append("清晨的微光掠过书脊，")
+                        }
+                        if (isUnderline) {
+                            withStyle(
+                                SpanStyle(
+                                    color = inkColor,
+                                    textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                                    background = liveColor.copy(alpha = 0.08f)
+                                )
+                            ) {
+                                append("在字句间停驻片刻")
+                            }
+                        } else {
+                            withStyle(
+                                SpanStyle(
+                                    color = inkColor,
+                                    background = liveColor.copy(alpha = 0.36f)
+                                )
+                            ) {
+                                append("在字句间停驻片刻")
+                            }
+                        }
+                        withStyle(SpanStyle(color = inkColor)) {
+                            append("。")
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = previewAnnotated,
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Normal,
+                    )
+                    if (isUnderline) {
+                        Box(
+                            modifier = Modifier
+                                .width(116.dp)
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .background(liveColor.copy(alpha = 0.92f))
+                        )
+                    }
+                }
+            }
+
+            // Style Switcher: Highlight vs Underline
+            LiquidGlassSegmentedControl(
+                items = listOf("荧光高亮", "彩色下划线"),
+                selectedIndex = if (isUnderline) 1 else 0,
+                onSelect = { idx -> isUnderline = idx == 1 },
+                cornerRadius = 12.dp,
+                fontSizeSp = 12.5f,
+                itemHeight = 32.dp,
+                accentPill = true,
+            )
+
+            // 2D Saturation-Value Canvas
+            SaturationValuePalette(
+                hue = hue,
+                saturation = sat,
+                value = value,
+                onChange = { nextS, nextV -> syncHexFromHsv(hue, nextS, nextV) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(142.dp)
+            )
+
+            // 360-degree Hue Spectrum Bar
+            HueSpectrumBar(
+                hue = hue,
+                onHueChange = { nextH -> syncHexFromHsv(nextH, sat, value) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
+            )
+
+            // Curated aesthetic quick swatches
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CuratedHighlightSwatches.forEach { (swName, swHex) ->
+                    val swColor = parseColorFromHex(swHex) ?: Color(0xFF4A777D)
+                    val isSel = liveHex.equals(swHex, ignoreCase = true)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                applyHexToHsv(swHex, swName)
+                            }
+                            .padding(horizontal = 3.dp, vertical = 2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(swColor)
+                                .border(
+                                    width = if (isSel) 2.2.dp else 1.dp,
+                                    color = if (isSel) colors.labelPrimary else Color.White.copy(alpha = 0.7f),
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSel) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = if (isColorBright(swColor)) Color.Black else Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = swName,
+                            color = if (isSel) colors.labelPrimary else colors.labelSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Hex + Custom Name input row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(liveColor)
+                        .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                )
+                // Hex field
+                Box(
+                    modifier = Modifier
+                        .width(96.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(glassCardBg)
+                        .border(0.7.dp, glassCardBorder, RoundedCornerShape(11.dp))
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                ) {
+                    BasicTextField(
+                        value = hexInput,
+                        onValueChange = { raw ->
+                            val cleaned = raw.uppercase().filter { it == '#' || it in '0'..'9' || it in 'A'..'F' }.take(7)
+                            hexInput = cleaned
+                            normalizeHexColor(cleaned)?.let { norm ->
+                                applyHexToHsv(norm)
+                            }
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = colors.labelPrimary,
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        cursorBrush = SolidColor(colors.accentBlue),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                // Optional name field
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(glassCardBg)
+                        .border(0.7.dp, glassCardBorder, RoundedCornerShape(11.dp))
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                ) {
+                    if (nameInput.isEmpty()) {
+                        Text(
+                            text = "名称（可选）",
+                            color = colors.labelTertiary,
+                            fontSize = 13.sp
+                        )
+                    }
+                    BasicTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it.take(10) },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = colors.labelPrimary,
+                            fontSize = 13.sp,
+                        ),
+                        cursorBrush = SolidColor(colors.accentBlue),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Existing saved custom colors management strip
+            if (customColors.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "已保存的自定义颜色（轻点载入，点 × 移除）",
+                        color = colors.labelSecondary,
+                        fontSize = 11.5.sp
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        customColors.forEach { item ->
+                            val st = item.toResolvedStyle()
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(glassCardBg)
+                                    .border(0.7.dp, glassCardBorder, CircleShape)
+                                    .clickable {
+                                        applyHexToHsv(item.hex, item.name)
+                                        isUnderline = item.isUnderline
+                                    }
+                                    .padding(start = 8.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (item.isUnderline) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FormatUnderlined,
+                                        contentDescription = null,
+                                        tint = st.composeColor,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(11.dp)
+                                            .clip(CircleShape)
+                                            .background(st.composeColor)
+                                    )
+                                }
+                                Text(
+                                    text = st.displayName,
+                                    color = colors.labelPrimary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onDeleteColor(item.id) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "删除颜色",
+                                        tint = colors.labelTertiary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Primary Save / Save & Highlight CTA
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(colors.accentBlue)
+                    .clickable {
+                        val normHex = normalizeHexColor(hexInput) ?: liveHex
+                        val finalLabel = nameInput.trim().ifBlank {
+                            if (isUnderline) "下划线 $normHex" else normHex
+                        }
+                        val created = CustomHighlightColor(
+                            id = buildCustomHighlightId(normHex, isUnderline),
+                            name = finalLabel,
+                            hex = normHex,
+                            isUnderline = isUnderline,
+                        )
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSaveColor(created)
+                    }
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = confirmLabel,
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold

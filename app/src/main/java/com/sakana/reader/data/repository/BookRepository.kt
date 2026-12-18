@@ -16,7 +16,7 @@ import com.sakana.reader.data.local.ReaderDatabase
 import com.sakana.reader.data.model.BookFormat
 import com.sakana.reader.data.model.CustomFontItem
 import com.sakana.reader.data.model.DayStreakStatus
-import com.sakana.reader.data.model.HighlightColor
+import com.sakana.reader.data.model.resolveHighlightStyle
 import com.sakana.reader.data.model.ReadingGoalSettings
 import com.sakana.reader.data.model.ReadingStatsSummary
 import com.sakana.reader.engine.EpubEngine
@@ -364,6 +364,7 @@ class BookRepository(
 
     suspend fun formatAnnotationsAsMarkdown(book: BookEntity): String = withContext(Dispatchers.IO) {
         val anns = annotationDao.getAnnotationsForBookOnce(book.id)
+        val customColors = prefs.readerSettings.first().customHighlightColors
         buildString {
             appendLine("# ${book.title}")
             appendLine("作者：${book.author}")
@@ -375,7 +376,7 @@ class BookRepository(
                     appendLine("## $section")
                     appendLine()
                     list.forEach { a ->
-                        val colorLabel = runCatching { HighlightColor.valueOf(a.colorName).displayName }.getOrDefault("高亮")
+                        val colorLabel = resolveHighlightStyle(a.colorName, customColors).displayName
                         appendLine("> ${a.selectedText}")
                         appendLine("- 标记：$colorLabel")
                         if (a.noteText.isNotBlank()) {

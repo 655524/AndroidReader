@@ -1387,26 +1387,36 @@ private fun LibraryGridItem(
             }
         }
         Spacer(modifier = Modifier.height(7.dp))
+        Text(
+            text = book.title,
+            color = colors.labelPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            lineHeight = 16.5.sp,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(2.dp))
         Row(
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = book.title,
-                    color = colors.labelPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
+                    text = book.author.ifBlank { "未知作者" },
+                    color = colors.labelSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    lineHeight = 16.sp,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = if (book.isNew && book.progressPercent == 0) "新增" else "${book.progressPercent}%",
-                    color = if (book.isNew && book.progressPercent == 0) colors.accentBlue else colors.labelSecondary,
-                    fontSize = 11.sp,
+                    color = if (book.isNew && book.progressPercent == 0) colors.accentBlue else colors.labelTertiary,
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.5.sp,
                 )
             }
             if (!selectionMode) {
@@ -1414,13 +1424,13 @@ private fun LibraryGridItem(
                 val gridMoreScale = rememberApplePressScale(gridMoreInteraction, pressedScale = 0.84f)
                 Box(
                     modifier = Modifier
-                        .width(40.dp)
-                        .height(36.dp)
+                        .width(34.dp)
+                        .height(34.dp)
                         .clickable(
                             interactionSource = gridMoreInteraction,
                             indication = null
                         ) { onMoreClick(moreAnchor) },
-                    contentAlignment = Alignment.TopEnd
+                    contentAlignment = Alignment.CenterEnd
                 ) {
                     Box(
                         modifier = Modifier
@@ -1609,12 +1619,12 @@ private fun WoodenShelfPlank(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(38.dp)
+            .height(35.dp)
     ) {
         val w = size.width
         val sideInset = 6.dp.toPx()
         val ledgeH = 12.dp.toPx()
-        val frontH = 14.dp.toPx()
+        val frontH = 13.dp.toPx()
         val shadowH = (size.height - ledgeH - frontH).coerceAtLeast(8.dp.toPx())
 
         // 1) Angled perspective top shelf surface (trapezoid wider at front edge)
@@ -1752,8 +1762,8 @@ private fun BookshelfTierRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 29.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 26.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     for (slot in 0 until 3) {
@@ -1815,14 +1825,14 @@ private fun BookshelfTierRow(
             }
         }
 
-        // Clean compact caption strip right below the wooden shelf shadow (title + generous ··· action button)
+        // Editorial bookcase nameplate below the wooden plank: full-width 2-line title + author + generous ··· button
         if (entries.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(start = 22.dp, end = 22.dp, top = 1.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.Top
             ) {
                 for (slot in 0 until 3) {
                     val entry = entries.getOrNull(slot)
@@ -1833,74 +1843,103 @@ private fun BookshelfTierRow(
                             is LibraryDisplayEntry.SingleBook -> {
                                 val book = entry.book
                                 var moreAnchor by remember { mutableStateOf(AnchorBoundsPx(0f, 0f, 72f, 72f)) }
-                                Row(
+                                Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = book.title,
-                                        color = colors.labelPrimary.copy(alpha = 0.88f),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
+                                        color = colors.labelPrimary.copy(alpha = 0.92f),
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
-                                    if (!selectionMode) {
-                                        val moreInteraction = remember { MutableInteractionSource() }
-                                        val moreScale = rememberApplePressScale(moreInteraction, pressedScale = 0.84f)
-                                        Box(
-                                            modifier = Modifier
-                                                .width(32.dp)
-                                                .height(28.dp)
-                                                .clickable(
-                                                    interactionSource = moreInteraction,
-                                                    indication = null
-                                                ) { onBookMoreClick(book, moreAnchor) },
-                                            contentAlignment = Alignment.CenterEnd
-                                        ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = book.author.ifBlank { "未知作者" },
+                                            color = colors.labelSecondary.copy(alpha = 0.85f),
+                                            fontSize = 10.5.sp,
+                                            lineHeight = 13.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (!selectionMode) {
+                                            val moreInteraction = remember { MutableInteractionSource() }
+                                            val moreScale = rememberApplePressScale(moreInteraction, pressedScale = 0.84f)
                                             Box(
                                                 modifier = Modifier
-                                                    .size(22.dp)
-                                                    .graphicsLayer {
-                                                        scaleX = moreScale
-                                                        scaleY = moreScale
-                                                    }
-                                                    .onGloballyPositioned { coords ->
-                                                        val pos = coords.positionInRoot()
-                                                        moreAnchor = AnchorBoundsPx(
-                                                            left = pos.x,
-                                                            top = pos.y,
-                                                            width = coords.size.width.toFloat(),
-                                                            height = coords.size.height.toFloat(),
-                                                        )
-                                                    },
-                                                contentAlignment = Alignment.Center
+                                                    .width(30.dp)
+                                                    .height(24.dp)
+                                                    .clickable(
+                                                        interactionSource = moreInteraction,
+                                                        indication = null
+                                                    ) { onBookMoreClick(book, moreAnchor) },
+                                                contentAlignment = Alignment.CenterEnd
                                             ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.MoreHoriz,
-                                                    contentDescription = "更多",
-                                                    tint = colors.labelTertiary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(22.dp)
+                                                        .graphicsLayer {
+                                                            scaleX = moreScale
+                                                            scaleY = moreScale
+                                                        }
+                                                        .onGloballyPositioned { coords ->
+                                                            val pos = coords.positionInRoot()
+                                                            moreAnchor = AnchorBoundsPx(
+                                                                left = pos.x,
+                                                                top = pos.y,
+                                                                width = coords.size.width.toFloat(),
+                                                                height = coords.size.height.toFloat(),
+                                                            )
+                                                        },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.MoreHoriz,
+                                                        contentDescription = "更多",
+                                                        tint = colors.labelTertiary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                             is LibraryDisplayEntry.SeriesFolder -> {
-                                Text(
-                                    text = "${entry.seriesName} · ${entry.books.size}册",
-                                    color = colors.labelPrimary.copy(alpha = 0.88f),
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(vertical = 5.dp),
-                                )
+                                val firstAuthor = entry.books.firstOrNull()?.author?.takeIf { it.isNotBlank() }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = entry.seriesName,
+                                        color = colors.labelPrimary.copy(alpha = 0.92f),
+                                        fontSize = 12.sp,
+                                        lineHeight = 15.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Text(
+                                        text = if (firstAuthor != null) "$firstAuthor · ${entry.books.size}册" else "丛书 · ${entry.books.size}册",
+                                        color = colors.labelSecondary.copy(alpha = 0.85f),
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 13.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
                         }
                     }

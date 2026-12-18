@@ -124,6 +124,7 @@ import com.sakana.reader.data.local.BookmarkEntity
 import com.sakana.reader.data.model.AppearanceMode
 import com.sakana.reader.data.model.BookSearchMatch
 import com.sakana.reader.data.model.CustomFontItem
+import com.sakana.reader.data.model.CustomHighlightColor
 import com.sakana.reader.data.model.EpubBookMetadata
 import com.sakana.reader.data.model.EpubLayoutMode
 import com.sakana.reader.data.model.HighlightColor
@@ -132,6 +133,7 @@ import com.sakana.reader.data.model.ReaderPresetTheme
 import com.sakana.reader.data.model.ReaderSettings
 import com.sakana.reader.data.model.ReadingJumpPoint
 import com.sakana.reader.data.model.TapZoneAction
+import com.sakana.reader.data.model.resolveHighlightStyle
 import com.sakana.reader.data.repository.BookRepository
 import com.sakana.reader.engine.EpubEngine
 import com.sakana.reader.ui.components.AppleSlimSlider
@@ -285,8 +287,23 @@ fun EpubReaderScreen(
     var tocInitialTab by remember { mutableIntStateOf(0) }
     var showSearchSheet by remember { mutableStateOf(false) }
     var showTapZoneSheet by remember { mutableStateOf(false) }
+    var showHighlightColorSheet by remember { mutableStateOf(false) }
+    var pendingCustomHighlightSelection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var bookmarkToastText by remember { mutableStateOf<String?>(null) }
     var bookmarkToastNonce by remember { mutableIntStateOf(0) }
+
+    fun upsertCustomHighlightColor(custom: CustomHighlightColor) {
+        onUpdateSettings { cur ->
+            val next = cur.customHighlightColors.filterNot { it.id.equals(custom.id, ignoreCase = true) } + custom
+            cur.copy(customHighlightColors = next.takeLast(16))
+        }
+    }
+
+    fun removeCustomHighlightColor(id: String) {
+        onUpdateSettings { cur ->
+            cur.copy(customHighlightColors = cur.customHighlightColors.filterNot { it.id.equals(id, ignoreCase = true) })
+        }
+    }
 
     LaunchedEffect(bookmarkToastNonce) {
         if (bookmarkToastNonce > 0 && bookmarkToastText != null) {
@@ -296,7 +313,7 @@ fun EpubReaderScreen(
     }
 
     // Immersive full-screen status bar hiding while reading cleanly (restores on chrome/sheet or exit!)
-    val showSystemTopBar = suppressSystemBarHide || showChrome || menuStage != ReaderMenuStage.BUTTON || showTocSheet || showSearchSheet || showTapZoneSheet
+    val showSystemTopBar = suppressSystemBarHide || showChrome || menuStage != ReaderMenuStage.BUTTON || showTocSheet || showSearchSheet || showTapZoneSheet || showHighlightColorSheet
     DisposableEffect(showSystemTopBar, resolvedDark) {
         val window = (context as? Activity)?.window
         if (window != null) {
@@ -401,6 +418,10 @@ fun EpubReaderScreen(
             editingAnnotation != null -> editingAnnotation = null
             showSearchSheet -> showSearchSheet = false
             showTapZoneSheet -> showTapZoneSheet = false
+            showHighlightColorSheet -> {
+                showHighlightColorSheet = false
+                pendingCustomHighlightSelection = null
+            }
             showTocSheet -> showTocSheet = false
             menuStage == ReaderMenuStage.CUSTOMIZE -> menuStage = ReaderMenuStage.THEME_SETTINGS
             menuStage != ReaderMenuStage.BUTTON -> menuStage = ReaderMenuStage.BUTTON
@@ -422,7 +443,7 @@ fun EpubReaderScreen(
     val latestCustomFonts by rememberUpdatedState(customFonts)
     val customFontsRef = remember { AtomicReference<List<CustomFontItem>>(customFonts) }
     customFontsRef.set(customFonts)
-    val isReaderUiOpen = showChrome || menuStage != ReaderMenuStage.BUTTON || showTocSheet || showSearchSheet || showTapZoneSheet ||
+    val isReaderUiOpen = showChrome || menuStage != ReaderMenuStage.BUTTON || showTocSheet || showSearchSheet || showTapZoneSheet || showHighlightColorSheet ||
         editingAnnotation != null || creatingNoteForText != null || footnotePopupText != null
     val latestReaderUiOpen by rememberUpdatedState(isReaderUiOpen)
 
@@ -891,6 +912,7 @@ fun EpubReaderScreen(
             hasPrevChapter = currentChapterIndex > 0,
             hasNextChapter = currentChapterIndex < m.chapters.lastIndex,
             annotations = chapterAnns,
+            customHighlightColors = targetSettings.customHighlightColors,
             initialPage = pendingInitialPage,
             initialScrollFraction = pendingInitialFraction,
             initialAnchorId = pendingAnchorId,
@@ -956,13 +978,13 @@ fun EpubReaderScreen(
         )
     }
 
-    LaunchedEffect(annotations, currentChapterIndex, hasLoadedFirstPage) {
+    LaunchedEffect(annotations, currentChapterIndex, hasLoadedFirstPage, settings.customHighlightColors) {
         if (!hasLoadedFirstPage) return@LaunchedEffect
         val wv = webViewRef ?: return@LaunchedEffect
         val chapterAnns = annotations.filter { it.chapterIndex == currentChapterIndex }
         val arr = JSONArray().apply {
             chapterAnns.forEach { a ->
-                val hc = runCatching { HighlightColor.valueOf(a.colorName) }.getOrDefault(HighlightColor.YELLOW)
+                val hc = resolveHighlightStyle(a.colorName, settings.customHighlightColors)
                 put(JSONObject().apply {
                     put("id", a.id)
                     put("text", a.selectedText)
@@ -1975,7 +1997,8 @@ fun EpubReaderScreen(
             if (!suppressOverlaysForCleanCapture) {
                 SelectionAnnotationGlassBar(
                     backdrop = activeChromeBackdrop,
-                    onHighlight = { hc ->
+                    customColors = settings.customHighlightColors,
+                    onHighlight = { style ->
                         consumeActiveSelection { exactText, exactLocator ->
                             scope.launch {
                                 repo.saveAnnotation(
@@ -1987,11 +2010,17 @@ fun EpubReaderScreen(
                                         pageIndex = currentPageInChapter,
                                         selectedText = exactText,
                                         noteText = "",
-                                        colorName = hc.name,
+                                        colorName = style.storageKey,
                                         locatorData = exactLocator,
                                     )
                                 )
                             }
+                        }
+                    },
+                    onAddCustomColor = {
+                        consumeActiveSelection { exactText, exactLocator ->
+                            pendingCustomHighlightSelection = exactText to exactLocator
+                            showHighlightColorSheet = true
                         }
                     },
                     onSearchInBook = {
@@ -2550,6 +2579,12 @@ fun EpubReaderScreen(
                     showChrome = false
                     showTapZoneSheet = true
                 },
+                onOpenHighlightColorEditor = {
+                    menuStage = ReaderMenuStage.BUTTON
+                    showChrome = false
+                    pendingCustomHighlightSelection = null
+                    showHighlightColorSheet = true
+                },
                 onShowMessage = onShowMessage,
             )
         }
@@ -2563,6 +2598,7 @@ fun EpubReaderScreen(
                 currentChapterIndex = currentChapterIndex,
                 annotations = annotations,
                 bookmarks = bookmarks,
+                customColors = settings.customHighlightColors,
                 initialTab = tocInitialTab,
                 onDismiss = { showTocSheet = false },
                 onSelectChapter = { idx ->
@@ -2670,6 +2706,49 @@ fun EpubReaderScreen(
                 onShowMessage = onShowMessage,
             )
 
+            CustomHighlightColorEditorSheet(
+                visible = showHighlightColorSheet,
+                backdrop = activeChromeBackdrop,
+                customColors = settings.customHighlightColors,
+                confirmLabel = if (pendingCustomHighlightSelection != null) "保存并高亮" else "保存颜色",
+                previewBgColor = settings.presetTheme.bgColor(resolvedDark),
+                previewTextColor = settings.presetTheme.textColor(resolvedDark),
+                onSaveColor = { custom ->
+                    upsertCustomHighlightColor(custom)
+                    val pending = pendingCustomHighlightSelection
+                    pendingCustomHighlightSelection = null
+                    showHighlightColorSheet = false
+                    if (pending != null) {
+                        scope.launch {
+                            repo.saveAnnotation(
+                                AnnotationEntity(
+                                    id = UUID.randomUUID().toString(),
+                                    bookId = book.id,
+                                    chapterIndex = currentChapterIndex,
+                                    chapterTitle = currentChapter?.title ?: "第 ${currentChapterIndex + 1} 章",
+                                    pageIndex = currentPageInChapter,
+                                    selectedText = pending.first,
+                                    noteText = "",
+                                    colorName = custom.id,
+                                    locatorData = pending.second,
+                                )
+                            )
+                        }
+                        onShowMessage("已添加并应用高亮「${custom.name}」")
+                    } else {
+                        onShowMessage("已保存自定义高亮色「${custom.name}」")
+                    }
+                },
+                onDeleteColor = { id ->
+                    removeCustomHighlightColor(id)
+                    onShowMessage("已移除自定义高亮色")
+                },
+                onDismiss = {
+                    showHighlightColorSheet = false
+                    pendingCustomHighlightSelection = null
+                },
+            )
+
             // Soft Extra-Dim night reading veil (non-blocking; activates smoothly under 15% brightness)
             // When isTurning is true, Layer 1.5 applies it below the turning snapshot to prevent double-dimming.
             if (!isTurning && extraDimAlpha > 0.004f) {
@@ -2685,12 +2764,14 @@ fun EpubReaderScreen(
             NoteEditorDialog(
                 selectedText = creatingNoteForText!!,
                 initialNote = "",
-                initialColor = HighlightColor.YELLOW,
+                initialColorName = HighlightColor.YELLOW.name,
+                customColors = settings.customHighlightColors,
+                onAddCustomColor = { custom -> upsertCustomHighlightColor(custom) },
                 onDismiss = {
                     creatingNoteForText = null
                     creatingNoteLocator = ""
                 },
-                onSave = { noteText, color ->
+                onSave = { noteText, colorKey ->
                     val txt = creatingNoteForText!!
                     val loc = creatingNoteLocator
                     creatingNoteForText = null
@@ -2705,7 +2786,7 @@ fun EpubReaderScreen(
                                 pageIndex = currentPageInChapter,
                                 selectedText = txt,
                                 noteText = noteText,
-                                colorName = color.name,
+                                colorName = colorKey,
                                 locatorData = loc,
                             )
                         )
@@ -2720,15 +2801,17 @@ fun EpubReaderScreen(
             NoteEditorDialog(
                 selectedText = target.selectedText,
                 initialNote = target.noteText,
-                initialColor = runCatching { HighlightColor.valueOf(target.colorName) }.getOrDefault(HighlightColor.YELLOW),
+                initialColorName = target.colorName,
+                customColors = settings.customHighlightColors,
+                onAddCustomColor = { custom -> upsertCustomHighlightColor(custom) },
                 onDismiss = { editingAnnotation = null },
-                onSave = { note, color ->
+                onSave = { note, colorKey ->
                     editingAnnotation = null
                     scope.launch {
                         repo.saveAnnotation(
                             target.copy(
                                 noteText = note,
-                                colorName = color.name,
+                                colorName = colorKey,
                                 updatedAt = System.currentTimeMillis()
                             )
                         )

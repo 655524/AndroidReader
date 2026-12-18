@@ -12,7 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import com.sakana.reader.data.local.AnnotationEntity
 import com.sakana.reader.data.local.PdfInkStrokeEntity
-import com.sakana.reader.data.model.HighlightColor
+import com.sakana.reader.data.model.resolveHighlightStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -239,8 +239,7 @@ object PdfEngine {
                             // Draw rectangle highlights / notes
                             annotationsByPage[i].orEmpty().forEach { ann ->
                                 val rect = parseRectLocator(ann.locatorData)
-                                val hlColor = runCatching { HighlightColor.valueOf(ann.colorName) }
-                                    .getOrDefault(HighlightColor.YELLOW)
+                                val hlColor = resolveHighlightStyle(ann.colorName)
                                 if (rect != null) {
                                     val r = RectF(
                                         rect.left * w,
@@ -249,12 +248,17 @@ object PdfEngine {
                                         rect.bottom * h
                                     )
                                     val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                                    val c = hlColor.composeColor
                                     if (hlColor.isUnderline) {
-                                        p.color = Color.argb(230, 255, 69, 58)
+                                        p.color = Color.argb(
+                                            230,
+                                            (c.red * 255).roundToInt(),
+                                            (c.green * 255).roundToInt(),
+                                            (c.blue * 255).roundToInt()
+                                        )
                                         p.strokeWidth = 2.5f
                                         canvas.drawLine(r.left, r.bottom, r.right, r.bottom, p)
                                     } else {
-                                        val c = hlColor.composeColor
                                         p.color = Color.argb(
                                             95,
                                             (c.red * 255).roundToInt(),

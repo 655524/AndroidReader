@@ -18,7 +18,9 @@ import com.sakana.reader.data.model.ReaderPresetTheme
 import com.sakana.reader.data.model.ReaderSettings
 import com.sakana.reader.data.model.ReadingGoalSettings
 import com.sakana.reader.data.model.normalizeTapZones
+import com.sakana.reader.data.model.parseCustomHighlightColorsJson
 import com.sakana.reader.data.model.parseTapZones
+import com.sakana.reader.data.model.serializeCustomHighlightColorsJson
 import com.sakana.reader.data.model.serializeTapZones
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -50,6 +52,7 @@ class PreferencesRepository(private val context: Context) {
         val TAP_ZONES = stringPreferencesKey("tap_zones")
         val VOLUME_KEY_PAGING = booleanPreferencesKey("volume_key_paging")
         val VOLUME_KEY_INVERT = booleanPreferencesKey("volume_key_invert")
+        val CUSTOM_HIGHLIGHT_COLORS_JSON = stringPreferencesKey("custom_highlight_colors_json")
 
         val DAILY_GOAL_MINUTES = intPreferencesKey("daily_goal_minutes")
         val YEARLY_BOOK_GOAL = intPreferencesKey("yearly_book_goal")
@@ -100,6 +103,7 @@ class PreferencesRepository(private val context: Context) {
             tapZones = parseTapZones(prefs[Keys.TAP_ZONES]),
             volumeKeyPaging = prefs[Keys.VOLUME_KEY_PAGING] ?: true,
             volumeKeyInvert = prefs[Keys.VOLUME_KEY_INVERT] ?: false,
+            customHighlightColors = parseCustomHighlightColorsJson(prefs[Keys.CUSTOM_HIGHLIGHT_COLORS_JSON]),
         )
     }
 
@@ -182,6 +186,7 @@ class PreferencesRepository(private val context: Context) {
                 tapZones = parseTapZones(prefs[Keys.TAP_ZONES]),
                 volumeKeyPaging = prefs[Keys.VOLUME_KEY_PAGING] ?: true,
                 volumeKeyInvert = prefs[Keys.VOLUME_KEY_INVERT] ?: false,
+                customHighlightColors = parseCustomHighlightColorsJson(prefs[Keys.CUSTOM_HIGHLIGHT_COLORS_JSON]),
             )
             val next = transform(current)
             prefs[Keys.PRESET_THEME] = next.presetTheme.name
@@ -206,6 +211,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.TAP_ZONES] = serializeTapZones(normalizeTapZones(next.tapZones))
             prefs[Keys.VOLUME_KEY_PAGING] = next.volumeKeyPaging
             prefs[Keys.VOLUME_KEY_INVERT] = next.volumeKeyInvert
+            prefs[Keys.CUSTOM_HIGHLIGHT_COLORS_JSON] = serializeCustomHighlightColorsJson(next.customHighlightColors)
         }
     }
 

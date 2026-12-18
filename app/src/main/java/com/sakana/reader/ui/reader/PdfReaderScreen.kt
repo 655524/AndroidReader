@@ -27,6 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.DarkMode
@@ -83,6 +86,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -111,10 +115,13 @@ import com.sakana.reader.data.local.AnnotationEntity
 import com.sakana.reader.data.local.BookEntity
 import com.sakana.reader.data.local.BookmarkEntity
 import com.sakana.reader.data.local.PdfInkStrokeEntity
+import com.sakana.reader.data.model.CustomHighlightColor
 import com.sakana.reader.data.model.EpubChapterInfo
 import com.sakana.reader.data.model.HighlightColor
 import com.sakana.reader.data.model.ReaderSettings
 import com.sakana.reader.data.model.TapZoneAction
+import com.sakana.reader.data.model.allHighlightStyles
+import com.sakana.reader.data.model.resolveHighlightStyle
 import com.sakana.reader.data.repository.BookRepository
 import com.sakana.reader.engine.NormalizedPoint
 import com.sakana.reader.engine.PdfEngine
@@ -148,6 +155,7 @@ fun PdfReaderScreen(
     repo: BookRepository,
     isDarkTheme: Boolean,
     settings: ReaderSettings = ReaderSettings(),
+    onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit = {},
     onToggleDarkTheme: (Boolean) -> Unit,
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit,
@@ -167,12 +175,32 @@ fun PdfReaderScreen(
     var markupMode by remember { mutableStateOf(false) }
     var toolMode by remember { mutableStateOf(PdfToolMode.VIEW) }
     var activePenColor by remember { mutableStateOf(Color(0xFFFF3B30)) }
-    var activeHighlightColor by remember { mutableStateOf(HighlightColor.YELLOW) }
+    var activeHighlightColorKey by remember { mutableStateOf(HighlightColor.YELLOW.name) }
+    val activeHighlightStyle = remember(activeHighlightColorKey, settings.customHighlightColors) {
+        resolveHighlightStyle(activeHighlightColorKey, settings.customHighlightColors)
+    }
     var isExporting by remember { mutableStateOf(false) }
     var showOverviewSheet by remember { mutableStateOf(false) }
     var showAnnotationsSheet by remember { mutableStateOf(false) }
+    var showHighlightColorSheet by remember { mutableStateOf(false) }
 
-    val showPdfSystemTopBar = suppressSystemBarHide || showChrome || markupMode || showOverviewSheet || showAnnotationsSheet
+    fun upsertCustomHighlightColor(custom: CustomHighlightColor) {
+        onUpdateSettings { cur ->
+            val next = cur.customHighlightColors.filterNot { it.id.equals(custom.id, ignoreCase = true) } + custom
+            cur.copy(customHighlightColors = next.takeLast(16))
+        }
+    }
+
+    fun removeCustomHighlightColor(id: String) {
+        onUpdateSettings { cur ->
+            cur.copy(customHighlightColors = cur.customHighlightColors.filterNot { it.id.equals(id, ignoreCase = true) })
+        }
+        if (activeHighlightColorKey.equals(id, ignoreCase = true)) {
+            activeHighlightColorKey = HighlightColor.YELLOW.name
+        }
+    }
+
+    val showPdfSystemTopBar = suppressSystemBarHide || showChrome || markupMode || showOverviewSheet || showAnnotationsSheet || showHighlightColorSheet
     DisposableEffect(showPdfSystemTopBar, invertDark) {
         val window = (context as? Activity)?.window
         if (window != null) {
@@ -212,6 +240,7 @@ fun PdfReaderScreen(
         when {
             pendingBoxLocator != null -> pendingBoxLocator = null
             editingAnnotation != null -> editingAnnotation = null
+            showHighlightColorSheet -> showHighlightColorSheet = false
             showOverviewSheet -> showOverviewSheet = false
             showAnnotationsSheet -> showAnnotationsSheet = false
             markupMode -> {
@@ -250,7 +279,7 @@ fun PdfReaderScreen(
     val latestSettings by rememberUpdatedState(settings)
     val latestCurrentPage by rememberUpdatedState(currentPage)
     val pdfVolumeKeyCanTurn = settings.volumeKeyPaging &&
-        !showChrome && !markupMode && !showOverviewSheet && !showAnnotationsSheet &&
+        !showChrome && !markupMode && !showOverviewSheet && !showAnnotationsSheet && !showHighlightColorSheet &&
         pendingBoxLocator == null && editingAnnotation == null
     DisposableEffect(pdfVolumeKeyCanTurn, settings.volumeKeyInvert) {
         if (pdfVolumeKeyCanTurn) {
@@ -356,10 +385,10 @@ fun PdfReaderScreen(
     val decodedPageStrokes = remember(pageStrokes) {
         pageStrokes.map { stroke -> stroke to PdfEngine.decodePoints(stroke.pointsJson) }
     }
-    val decodedPageAnnotations = remember(pageAnnotations) {
+    val decodedPageAnnotations = remember(pageAnnotations, settings.customHighlightColors) {
         pageAnnotations.mapNotNull { ann ->
             val rect = PdfEngine.parseRectLocator(ann.locatorData) ?: return@mapNotNull null
-            val hc = runCatching { HighlightColor.valueOf(ann.colorName) }.getOrDefault(HighlightColor.YELLOW)
+            val hc = resolveHighlightStyle(ann.colorName, settings.customHighlightColors)
             Triple(ann, rect, hc)
         }
     }
@@ -474,7 +503,7 @@ fun PdfReaderScreen(
                                 .fillMaxSize()
                                 .then(
                                     if (markupMode && toolMode != PdfToolMode.VIEW) {
-                                        Modifier.pointerInput(toolMode, activePenColor, activeHighlightColor, currentPage) {
+                                        Modifier.pointerInput(toolMode, activePenColor, activeHighlightStyle, currentPage) {
                                             detectDragGestures(
                                                 onDragStart = { start ->
                                                     val nx = (start.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -516,7 +545,7 @@ fun PdfReaderScreen(
                                                         }
                                                     } else if (liveStrokePoints.size >= 2) {
                                                         val isHl = toolMode == PdfToolMode.HIGHLIGHTER
-                                                        val strokeColor = if (isHl) activeHighlightColor.composeColor else activePenColor
+                                                        val strokeColor = if (isHl) activeHighlightStyle.composeColor else activePenColor
                                                         val pts = liveStrokePoints.toList()
                                                         liveStrokePoints.clear()
                                                         scope.launch {
@@ -605,7 +634,7 @@ fun PdfReaderScreen(
                                     }
                                 }
                                 val isHl = toolMode == PdfToolMode.HIGHLIGHTER
-                                val c = if (isHl) activeHighlightColor.composeColor else activePenColor
+                                val c = if (isHl) activeHighlightStyle.composeColor else activePenColor
                                 drawPath(
                                     path = path,
                                     color = c.copy(alpha = if (isHl) 0.38f else 0.92f),
@@ -626,7 +655,7 @@ fun PdfReaderScreen(
                                 val rw = (max(s.x, e.x) - min(s.x, e.x)) * w
                                 val rh = (max(s.y, e.y) - min(s.y, e.y)) * h
                                 drawRoundRect(
-                                    color = activeHighlightColor.composeColor.copy(alpha = 0.35f),
+                                    color = activeHighlightStyle.composeColor.copy(alpha = 0.35f),
                                     topLeft = Offset(l, t),
                                     size = Size(rw, rh),
                                     cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
@@ -856,7 +885,13 @@ fun PdfReaderScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 if (toolMode == PdfToolMode.PEN) {
                                     listOf(
                                         Color(0xFFFF3B30),
@@ -876,15 +911,43 @@ fun PdfReaderScreen(
                                         )
                                     }
                                 } else {
-                                    HighlightColor.entries.forEach { hc ->
-                                        val sel = activeHighlightColor == hc
-                                        Box(
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .clip(CircleShape)
-                                                .background(hc.composeColor)
-                                                .border(if (sel) 2.5.dp else 0.8.dp, colors.labelPrimary, CircleShape)
-                                                .clickable { activeHighlightColor = hc }
+                                    val pdfHighlightStyles = remember(settings.customHighlightColors) {
+                                        allHighlightStyles(settings.customHighlightColors)
+                                    }
+                                    val rainbowRing = remember {
+                                        Brush.sweepGradient(
+                                            listOf(
+                                                Color(0xFFFF453A),
+                                                Color(0xFFFFD60A),
+                                                Color(0xFF30D158),
+                                                Color(0xFF0A84FF),
+                                                Color(0xFFBF5AF2),
+                                                Color(0xFFFF453A),
+                                            )
+                                        )
+                                    }
+                                    pdfHighlightStyles.forEach { st ->
+                                        HighlightSwatchButton(
+                                            style = st,
+                                            selected = activeHighlightStyle.storageKey == st.storageKey,
+                                            sizeDp = 25.dp,
+                                            onClick = { activeHighlightColorKey = st.storageKey }
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(25.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.elevatedSurface)
+                                            .border(1.5.dp, rainbowRing, CircleShape)
+                                            .clickable { showHighlightColorSheet = true },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "自定义高亮颜色",
+                                            tint = colors.labelPrimary,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                 }
@@ -1066,6 +1129,7 @@ fun PdfReaderScreen(
                 currentChapterIndex = currentPage,
                 annotations = annotations,
                 bookmarks = bookmarks,
+                customColors = settings.customHighlightColors,
                 initialTab = 1,
                 expandOrigin = TransformOrigin(0.24f, 0.94f),
                 onDismiss = { showAnnotationsSheet = false },
@@ -1087,15 +1151,35 @@ fun PdfReaderScreen(
             )
         }
 
+        CustomHighlightColorEditorSheet(
+            visible = showHighlightColorSheet,
+            backdrop = pdfBackdrop,
+            customColors = settings.customHighlightColors,
+            confirmLabel = "保存并使用",
+            onSaveColor = { custom ->
+                upsertCustomHighlightColor(custom)
+                activeHighlightColorKey = custom.id
+                showHighlightColorSheet = false
+                onShowMessage("已添加并选用「${custom.name}」")
+            },
+            onDeleteColor = { id ->
+                removeCustomHighlightColor(id)
+                onShowMessage("已移除自定义高亮色")
+            },
+            onDismiss = { showHighlightColorSheet = false },
+        )
+
         // Create Area Highlight / Note Dialog
         if (pendingBoxLocator != null) {
             val loc = pendingBoxLocator!!
             NoteEditorDialog(
                 selectedText = "第 ${currentPage + 1} 页区域批注",
                 initialNote = "",
-                initialColor = activeHighlightColor,
+                initialColorName = activeHighlightStyle.storageKey,
+                customColors = settings.customHighlightColors,
+                onAddCustomColor = { custom -> upsertCustomHighlightColor(custom) },
                 onDismiss = { pendingBoxLocator = null },
-                onSave = { noteText, color ->
+                onSave = { noteText, colorKey ->
                     pendingBoxLocator = null
                     scope.launch {
                         repo.saveAnnotation(
@@ -1107,7 +1191,7 @@ fun PdfReaderScreen(
                                 pageIndex = currentPage,
                                 selectedText = noteText.ifBlank { "第 ${currentPage + 1} 页高亮标记" },
                                 noteText = noteText,
-                                colorName = color.name,
+                                colorName = colorKey,
                                 locatorData = PdfEngine.encodeRectLocator(loc),
                             )
                         )
@@ -1122,12 +1206,14 @@ fun PdfReaderScreen(
             NoteEditorDialog(
                 selectedText = ann.selectedText,
                 initialNote = ann.noteText,
-                initialColor = runCatching { HighlightColor.valueOf(ann.colorName) }.getOrDefault(HighlightColor.YELLOW),
+                initialColorName = ann.colorName,
+                customColors = settings.customHighlightColors,
+                onAddCustomColor = { custom -> upsertCustomHighlightColor(custom) },
                 onDismiss = { editingAnnotation = null },
-                onSave = { note, color ->
+                onSave = { note, colorKey ->
                     editingAnnotation = null
                     scope.launch {
-                        repo.saveAnnotation(ann.copy(noteText = note, colorName = color.name, updatedAt = System.currentTimeMillis()))
+                        repo.saveAnnotation(ann.copy(noteText = note, colorName = colorKey, updatedAt = System.currentTimeMillis()))
                     }
                 },
                 onDelete = {

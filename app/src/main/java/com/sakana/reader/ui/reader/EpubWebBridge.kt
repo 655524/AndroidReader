@@ -2,11 +2,12 @@ package com.sakana.reader.ui.reader
 
 import com.sakana.reader.data.local.AnnotationEntity
 import com.sakana.reader.data.model.CustomFontItem
+import com.sakana.reader.data.model.CustomHighlightColor
 import com.sakana.reader.data.model.EpubLayoutMode
-import com.sakana.reader.data.model.HighlightColor
 import com.sakana.reader.data.model.PageTurnMode
 import com.sakana.reader.data.model.ReaderSettings
 import com.sakana.reader.data.model.resolveBuiltInFont
+import com.sakana.reader.data.model.resolveHighlightStyle
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -305,6 +306,7 @@ object EpubWebBridge {
         hasPrevChapter: Boolean,
         hasNextChapter: Boolean,
         annotations: List<AnnotationEntity>,
+        customHighlightColors: List<CustomHighlightColor> = emptyList(),
         initialPage: Int,
         initialScrollFraction: Float,
         initialAnchorId: String? = null,
@@ -315,7 +317,7 @@ object EpubWebBridge {
         val escapedCss = JSONObject.quote(css)
         val annJson = JSONArray().apply {
             annotations.forEach { a ->
-                val hc = runCatching { HighlightColor.valueOf(a.colorName) }.getOrDefault(HighlightColor.YELLOW)
+                val hc = resolveHighlightStyle(a.colorName, customHighlightColors)
                 put(
                     JSONObject().apply {
                         put("id", a.id)
