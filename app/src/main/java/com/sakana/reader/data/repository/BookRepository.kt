@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import com.sakana.reader.data.local.AnnotationEntity
 import com.sakana.reader.data.local.BookCollectionCrossRef
 import com.sakana.reader.data.local.BookEntity
+import com.sakana.reader.data.local.BookSourceEntity
 import com.sakana.reader.data.local.BookmarkEntity
 import com.sakana.reader.data.local.CollectionEntity
 import com.sakana.reader.data.local.DailyBookReadingEntity
@@ -19,13 +20,25 @@ import com.sakana.reader.data.model.DayStreakStatus
 import com.sakana.reader.data.model.resolveHighlightStyle
 import com.sakana.reader.data.model.ReadingGoalSettings
 import com.sakana.reader.data.model.ReadingStatsSummary
+import com.sakana.reader.engine.BookSourceEngine
+import com.sakana.reader.engine.EpubChapterPayload
 import com.sakana.reader.engine.EpubEngine
+import com.sakana.reader.engine.OnlineBookDetail
 import com.sakana.reader.engine.PdfEngine
+import com.sakana.reader.engine.SourceImportSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 import java.io.File
 import java.io.FileOutputStream
 import java.time.DayOfWeek
@@ -44,6 +57,7 @@ class BookRepository(
     private val annotationDao = db.annotationDao()
     private val pdfInkDao = db.pdfInkDao()
     private val statsDao = db.readingStatsDao()
+    private val bookSourceDao = db.bookSourceDao()
 
     private val booksDir = File(context.filesDir, "books").apply { mkdirs() }
     private val epubCacheDir = File(context.filesDir, "epub_cache").apply { mkdirs() }
@@ -56,6 +70,7 @@ class BookRepository(
     val dailyReadings: Flow<List<DailyReadingEntity>> = statsDao.observeAllDailyReading()
     val dailyBookReadings: Flow<List<DailyBookReadingEntity>> = statsDao.observeAllDailyBookReading()
     val totalAnnotationCount: Flow<Int> = annotationDao.observeTotalAnnotationCount()
+    val bookSources: Flow<List<BookSourceEntity>> = bookSourceDao.observeAllSources()
 
     val readingStatsSummary: Flow<ReadingStatsSummary> = combine(
         dailyReadings,
@@ -567,6 +582,152 @@ class BookRepository(
             yearlyBookGoal = goal.yearlyBookGoal,
             finishedBooksThisYearCount = finishedThisYear,
         )
+    }
+
+    // =========================================================================
+    // Book Sources (Legado JSON Import + Chapter Caching -> Standard EPUB3)
+    // =========================================================================
+
+    suspend fun getBookSource(url: String): BookSourceEntity? = withContext(Dispatchers.IO) {
+        bookSourceDao.getSourceByUrl(url)
+    }
+
+    suspend fun getEnabledTextBookSources(): List<BookSourceEntity> = withContext(Dispatchers.IO) {
+        bookSourceDao.getEnabledTextSourcesOnce()
+    }
+
+    suspend fun importBookSourcesFromUrl(url: String): Result<SourceImportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (sources, summary) = BookSourceEngine.fetchSourcesFromUrl(url)
+            bookSourceDao.upsertSources(sources)
+            summary
+        }
+    }
+
+    suspend fun importBookSourcesFromRawJson(rawJson: String): Result<SourceImportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (sources, summary) = BookSourceEngine.parseSourcesJson(rawJson)
+            bookSourceDao.upsertSources(sources)
+            summary
+        }
+    }
+
+    suspend fun importBookSourcesFromUri(uri: Uri): Result<SourceImportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val raw = context.contentResolver.openInputStream(uri)?.use { ins ->
+                ins.bufferedReader(Charsets.UTF_8).readText()
+            } ?: error("无法读取所选书源文件")
+            val (sources, summary) = BookSourceEngine.parseSourcesJson(raw)
+            bookSourceDao.upsertSources(sources)
+            summary
+        }
+    }
+
+    suspend fun setBookSourceEnabled(url: String, enabled: Boolean) = withContext(Dispatchers.IO) {
+        bookSourceDao.setEnabled(url, enabled)
+    }
+
+    suspend fun setAllBookSourcesEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        bookSourceDao.setAllEnabled(enabled)
+    }
+
+    suspend fun disableJsBookSources(): Int = withContext(Dispatchers.IO) {
+        val all = bookSourceDao.getEnabledTextSourcesOnce()
+        var count = 0
+        all.filter { it.hasJsRules }.forEach {
+            bookSourceDao.setEnabled(it.bookSourceUrl, false)
+            count++
+        }
+        count
+    }
+
+    suspend fun deleteBookSource(url: String) = withContext(Dispatchers.IO) {
+        bookSourceDao.deleteSource(url)
+    }
+
+    suspend fun deleteJsBookSources() = withContext(Dispatchers.IO) {
+        bookSourceDao.deleteJsSources()
+    }
+
+    suspend fun deleteAllBookSources() = withContext(Dispatchers.IO) {
+        bookSourceDao.deleteAllSources()
+    }
+
+    /**
+     * Downloads selected chapters concurrently with polite throttling, packages them + cover into a
+     * standard EPUB3 archive, and imports it into the local offline library.
+     */
+    suspend fun cacheAndPackageBookToEpub(
+        source: BookSourceEntity,
+        detail: OnlineBookDetail,
+        startIndex: Int,
+        endIndex: Int,
+        onProgress: (completed: Int, total: Int, currentTitle: String) -> Unit,
+    ): Result<BookEntity> = withContext(Dispatchers.IO) {
+        val bookId = UUID.randomUUID().toString()
+        val destFile = File(booksDir, "$bookId.epub")
+        try {
+            val safeStart = startIndex.coerceIn(0, (detail.chapters.size - 1).coerceAtLeast(0))
+            val safeEnd = endIndex.coerceIn(safeStart, (detail.chapters.size - 1).coerceAtLeast(safeStart))
+            val targetChapters = detail.chapters.subList(safeStart, safeEnd + 1)
+            require(targetChapters.isNotEmpty()) { "没有可缓存的章节" }
+
+            val total = targetChapters.size
+            val completedCount = AtomicInteger(0)
+            val payloads = arrayOfNulls<EpubChapterPayload>(total)
+            val sem = Semaphore(4)
+
+            val coverBytes = coroutineScope {
+                val coverDeferred = async {
+                    BookSourceEngine.downloadCoverBytes(detail.coverUrl, source)
+                }
+                val chapterJobs = targetChapters.mapIndexed { pos, ch ->
+                    async {
+                        sem.withPermit {
+                            val payload = BookSourceEngine.fetchChapterContent(source, ch)
+                            payloads[pos] = payload
+                            val done = completedCount.incrementAndGet()
+                            onProgress(done, total, ch.title)
+                            delay(65L)
+                        }
+                    }
+                }
+                chapterJobs.awaitAll()
+                coverDeferred.await()
+            }
+
+            val orderedChapters = payloads.mapIndexed { idx, p ->
+                p ?: EpubChapterPayload(targetChapters[idx].title, listOf("（本章下载失败）"))
+            }
+
+            onProgress(total, total, "正在打包 EPUB 电子书…")
+            EpubEngine.buildEpubFromChapters(
+                outputFile = destFile,
+                title = detail.name,
+                author = detail.author,
+                description = detail.intro,
+                coverBytes = coverBytes,
+                chapters = orderedChapters,
+            )
+
+            val entity = importLocalBookFile(
+                localFile = destFile,
+                bookId = bookId,
+                originalDisplayName = "${detail.name}.epub",
+                format = BookFormat.EPUB,
+            )
+            Result.success(entity)
+        } catch (ce: CancellationException) {
+            runCatching { destFile.delete() }
+            runCatching { File(epubCacheDir, bookId).deleteRecursively() }
+            runCatching { File(coversDir, "$bookId.jpg").delete() }
+            throw ce
+        } catch (t: Throwable) {
+            runCatching { destFile.delete() }
+            runCatching { File(epubCacheDir, bookId).deleteRecursively() }
+            runCatching { File(coversDir, "$bookId.jpg").delete() }
+            Result.failure(t)
+        }
     }
 
     private fun queryFileName(uri: Uri): String? {

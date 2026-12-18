@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.sakana.reader.ReaderApplication
 import com.sakana.reader.data.local.BookCollectionCrossRef
 import com.sakana.reader.data.local.BookEntity
+import com.sakana.reader.data.local.BookSourceEntity
 import com.sakana.reader.data.local.CollectionEntity
 import com.sakana.reader.data.local.DailyBookReadingEntity
 import com.sakana.reader.data.local.DailyReadingEntity
@@ -57,6 +58,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val totalAnnotationCount: StateFlow<Int> = repo.totalAnnotationCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val bookSources: StateFlow<List<BookSourceEntity>> = repo.bookSources
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val readerSettings: StateFlow<ReaderSettings> = prefs.readerSettings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ReaderSettings())
@@ -327,6 +331,93 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefs.setLibrarySortMode(LibrarySortMode.MANUAL)
             repo.updateManualOrder(merged)
+        }
+    }
+
+    fun importBookSourcesFromUrl(url: String, onDone: ((Boolean, String) -> Unit)? = null) {
+        viewModelScope.launch {
+            val res = repo.importBookSourcesFromUrl(url)
+            res.onSuccess { s ->
+                val msg = buildString {
+                    append("成功导入 ${s.savedCount} 条书源")
+                    if (s.nativeReadyCount > 0) append("（${s.nativeReadyCount} 条纯原生可用")
+                    if (s.jsTaggedCount > 0) append(if (s.nativeReadyCount > 0) "，${s.jsTaggedCount} 条含 JS" else "（${s.jsTaggedCount} 条含 JS")
+                    if (s.nativeReadyCount > 0 || s.jsTaggedCount > 0) append("）")
+                }
+                _toastMessage.value = msg
+                onDone?.invoke(true, msg)
+            }.onFailure { e ->
+                val msg = e.message ?: "书源网络导入失败"
+                _toastMessage.value = msg
+                onDone?.invoke(false, msg)
+            }
+        }
+    }
+
+    fun importBookSourcesFromUri(uri: Uri) {
+        viewModelScope.launch {
+            repo.importBookSourcesFromUri(uri)
+                .onSuccess { s ->
+                    _toastMessage.value = "已从本地导入 ${s.savedCount} 条书源（${s.nativeReadyCount} 条纯原生可用）"
+                }
+                .onFailure { e ->
+                    _toastMessage.value = e.message ?: "本地书源解析失败"
+                }
+        }
+    }
+
+    fun importBookSourcesFromRawJson(rawJson: String, onDone: ((Boolean, String) -> Unit)? = null) {
+        viewModelScope.launch {
+            repo.importBookSourcesFromRawJson(rawJson)
+                .onSuccess { s ->
+                    val msg = "已导入 ${s.savedCount} 条书源（${s.nativeReadyCount} 条纯原生可用）"
+                    _toastMessage.value = msg
+                    onDone?.invoke(true, msg)
+                }
+                .onFailure { e ->
+                    val msg = e.message ?: "JSON 书源解析失败"
+                    _toastMessage.value = msg
+                    onDone?.invoke(false, msg)
+                }
+        }
+    }
+
+    fun toggleBookSourceEnabled(url: String, enabled: Boolean) {
+        viewModelScope.launch { repo.setBookSourceEnabled(url, enabled) }
+    }
+
+    fun setAllBookSourcesEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repo.setAllBookSourcesEnabled(enabled)
+            _toastMessage.value = if (enabled) "已启用全部书源" else "已停用全部书源"
+        }
+    }
+
+    fun disableJsBookSources() {
+        viewModelScope.launch {
+            val n = repo.disableJsBookSources()
+            _toastMessage.value = if (n > 0) "已停用 $n 条含 JS 规则书源" else "当前无启用的含 JS 书源"
+        }
+    }
+
+    fun deleteBookSource(url: String) {
+        viewModelScope.launch {
+            repo.deleteBookSource(url)
+            _toastMessage.value = "已删除书源"
+        }
+    }
+
+    fun deleteJsBookSources() {
+        viewModelScope.launch {
+            repo.deleteJsBookSources()
+            _toastMessage.value = "已清理所有含 JS 规则书源"
+        }
+    }
+
+    fun deleteAllBookSources() {
+        viewModelScope.launch {
+            repo.deleteAllBookSources()
+            _toastMessage.value = "已清空全部书源"
         }
     }
 }

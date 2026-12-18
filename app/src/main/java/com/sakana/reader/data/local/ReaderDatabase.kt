@@ -176,6 +176,27 @@ data class DailyBookReadingEntity(
     val lastUpdatedAt: Long = System.currentTimeMillis(),
 )
 
+@Entity(tableName = "book_sources")
+data class BookSourceEntity(
+    @PrimaryKey val bookSourceUrl: String,
+    val bookSourceName: String,
+    val bookSourceGroup: String = "",
+    val bookSourceType: Int = 0, // 0 = text, 1 = audio, 2 = image
+    val bookSourceComment: String = "",
+    val enabled: Boolean = true,
+    val weight: Int = 0,
+    val customOrder: Int = 0,
+    val searchUrl: String = "",
+    val headerJson: String = "",
+    val ruleSearchJson: String = "",
+    val ruleBookInfoJson: String = "",
+    val ruleTocJson: String = "",
+    val ruleContentJson: String = "",
+    val rawJson: String = "",
+    val hasJsRules: Boolean = false,
+    val lastUpdateTime: Long = System.currentTimeMillis(),
+)
+
 @Dao
 interface BookDao {
     @Query("SELECT * FROM books ORDER BY manualSortOrder ASC, addedAt DESC")
@@ -352,6 +373,36 @@ interface ReadingStatsDao {
     suspend fun clearDailyBooksForDay(dateKey: String)
 }
 
+@Dao
+interface BookSourceDao {
+    @Query("SELECT * FROM book_sources ORDER BY enabled DESC, customOrder ASC, weight DESC, bookSourceName ASC")
+    fun observeAllSources(): Flow<List<BookSourceEntity>>
+
+    @Query("SELECT * FROM book_sources WHERE enabled = 1 AND bookSourceType = 0 ORDER BY customOrder ASC, weight DESC, bookSourceName ASC")
+    suspend fun getEnabledTextSourcesOnce(): List<BookSourceEntity>
+
+    @Query("SELECT * FROM book_sources WHERE bookSourceUrl = :url LIMIT 1")
+    suspend fun getSourceByUrl(url: String): BookSourceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSources(sources: List<BookSourceEntity>)
+
+    @Query("UPDATE book_sources SET enabled = :enabled WHERE bookSourceUrl = :url")
+    suspend fun setEnabled(url: String, enabled: Boolean)
+
+    @Query("UPDATE book_sources SET enabled = :enabled")
+    suspend fun setAllEnabled(enabled: Boolean)
+
+    @Query("DELETE FROM book_sources WHERE bookSourceUrl = :url")
+    suspend fun deleteSource(url: String)
+
+    @Query("DELETE FROM book_sources WHERE hasJsRules = 1")
+    suspend fun deleteJsSources()
+
+    @Query("DELETE FROM book_sources")
+    suspend fun deleteAllSources()
+}
+
 @Database(
     entities = [
         BookEntity::class,
@@ -362,8 +413,9 @@ interface ReadingStatsDao {
         PdfInkStrokeEntity::class,
         DailyReadingEntity::class,
         DailyBookReadingEntity::class,
+        BookSourceEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ReaderDatabase : RoomDatabase() {
@@ -372,6 +424,7 @@ abstract class ReaderDatabase : RoomDatabase() {
     abstract fun annotationDao(): AnnotationDao
     abstract fun pdfInkDao(): PdfInkDao
     abstract fun readingStatsDao(): ReadingStatsDao
+    abstract fun bookSourceDao(): BookSourceDao
 
     companion object {
         @Volatile
@@ -399,6 +452,35 @@ abstract class ReaderDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `book_sources` (
+                        `bookSourceUrl` TEXT NOT NULL,
+                        `bookSourceName` TEXT NOT NULL,
+                        `bookSourceGroup` TEXT NOT NULL,
+                        `bookSourceType` INTEGER NOT NULL,
+                        `bookSourceComment` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `weight` INTEGER NOT NULL,
+                        `customOrder` INTEGER NOT NULL,
+                        `searchUrl` TEXT NOT NULL,
+                        `headerJson` TEXT NOT NULL,
+                        `ruleSearchJson` TEXT NOT NULL,
+                        `ruleBookInfoJson` TEXT NOT NULL,
+                        `ruleTocJson` TEXT NOT NULL,
+                        `ruleContentJson` TEXT NOT NULL,
+                        `rawJson` TEXT NOT NULL,
+                        `hasJsRules` INTEGER NOT NULL,
+                        `lastUpdateTime` INTEGER NOT NULL,
+                        PRIMARY KEY(`bookSourceUrl`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): ReaderDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -406,7 +488,7 @@ abstract class ReaderDatabase : RoomDatabase() {
                     ReaderDatabase::class.java,
                     "sakana_reader.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

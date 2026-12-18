@@ -1102,4 +1102,217 @@ object EpubEngine {
             )
         }
     }
+
+    /**
+     * Packages fetched online chapters & optional cover image into a standards-compliant EPUB3 file
+     * so it imports seamlessly into the offline library with full typography, highlights, search & cover palette.
+     */
+    fun buildEpubFromChapters(
+        outputFile: File,
+        title: String,
+        author: String,
+        description: String = "",
+        coverBytes: ByteArray? = null,
+        chapters: List<EpubChapterPayload>,
+    ) {
+        require(chapters.isNotEmpty()) { "章节列表为空，无法生成 EPUB" }
+        outputFile.parentFile?.mkdirs()
+
+        // Normalize cover bytes into clean JPEG if decodable (handles PNG/WebP/remote formats safely)
+        val normalizedCoverJpeg: ByteArray? = coverBytes?.takeIf { it.isNotEmpty() }?.let { raw ->
+            runCatching {
+                val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return@let null
+                val baos = java.io.ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.JPEG, 88, baos)
+                bmp.recycle()
+                baos.toByteArray()
+            }.getOrNull()
+        }
+
+        val uid = "urn:uuid:${java.util.UUID.randomUUID()}"
+        val safeTitle = escapeXml(title.trim().ifBlank { "未命名图书" })
+        val safeAuthor = escapeXml(author.trim().ifBlank { "未知作者" })
+        val safeDesc = escapeXml(description.trim())
+        val modifiedIso = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+
+        ZipOutputStream(FileOutputStream(outputFile)).use { zos ->
+            // 1. Uncompressed mimetype MUST be first entry per EPUB3 spec
+            val mimeBytes = "application/epub+zip".toByteArray(Charsets.UTF_8)
+            val mimeEntry = ZipEntry("mimetype").apply {
+                method = ZipEntry.STORED
+                size = mimeBytes.size.toLong()
+                compressedSize = mimeBytes.size.toLong()
+                crc = CRC32().apply { update(mimeBytes) }.value
+            }
+            zos.putNextEntry(mimeEntry)
+            zos.write(mimeBytes)
+            zos.closeEntry()
+
+            fun writeTextEntry(name: String, content: String) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(content.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+
+            fun writeBytesEntry(name: String, bytes: ByteArray) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+
+            // 2. META-INF/container.xml
+            writeTextEntry(
+                "META-INF/container.xml",
+                """<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>"""
+            )
+
+            // 3. Optional cover image
+            if (normalizedCoverJpeg != null) {
+                writeBytesEntry("OEBPS/cover.jpg", normalizedCoverJpeg)
+            }
+
+            // 4. OEBPS/content.opf
+            val manifestItems = StringBuilder()
+            val spineItems = StringBuilder()
+            val navItems = StringBuilder()
+            val ncxNavPoints = StringBuilder()
+
+            manifestItems.appendLine("""    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>""")
+            manifestItems.appendLine("""    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>""")
+            if (normalizedCoverJpeg != null) {
+                manifestItems.appendLine("""    <item id="cover-img" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>""")
+            }
+
+            chapters.forEachIndexed { idx, ch ->
+                val num = idx + 1
+                val fileName = String.format("ch_%04d.xhtml", num)
+                val itemId = "ch_$num"
+                val chTitleEsc = escapeXml(ch.title.trim().ifBlank { "第 $num 章" })
+
+                manifestItems.appendLine("""    <item id="$itemId" href="$fileName" media-type="application/xhtml+xml"/>""")
+                spineItems.appendLine("""    <itemref idref="$itemId"/>""")
+                navItems.appendLine("""      <li><a href="$fileName">$chTitleEsc</a></li>""")
+                ncxNavPoints.appendLine(
+                    """    <navPoint id="np_$num" playOrder="$num">
+      <navLabel><text>$chTitleEsc</text></navLabel>
+      <content src="$fileName"/>
+    </navPoint>"""
+                )
+            }
+
+            val coverMeta = if (normalizedCoverJpeg != null) {
+                """    <meta name="cover" content="cover-img"/>"""
+            } else {
+                ""
+            }
+            val descMeta = if (safeDesc.isNotBlank()) {
+                """    <dc:description>$safeDesc</dc:description>"""
+            } else {
+                ""
+            }
+
+            writeTextEntry(
+                "OEBPS/content.opf",
+                """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="uid">$uid</dc:identifier>
+    <dc:title>$safeTitle</dc:title>
+    <dc:creator>$safeAuthor</dc:creator>
+    <dc:language>zh-CN</dc:language>
+$descMeta
+$coverMeta
+    <meta property="dcterms:modified">$modifiedIso</meta>
+  </metadata>
+  <manifest>
+$manifestItems  </manifest>
+  <spine toc="ncx">
+$spineItems  </spine>
+</package>"""
+            )
+
+            // 5. OEBPS/nav.xhtml & OEBPS/toc.ncx
+            writeTextEntry(
+                "OEBPS/nav.xhtml",
+                """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<head><title>目录</title></head>
+<body>
+  <nav epub:type="toc" id="toc">
+    <h1>目录</h1>
+    <ol>
+$navItems    </ol>
+  </nav>
+</body>
+</html>"""
+            )
+
+            writeTextEntry(
+                "OEBPS/toc.ncx",
+                """<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <head>
+    <meta name="dtb:uid" content="$uid"/>
+  </head>
+  <docTitle><text>$safeTitle</text></docTitle>
+  <navMap>
+$ncxNavPoints  </navMap>
+</ncx>"""
+            )
+
+            // 6. Chapter XHTML files
+            chapters.forEachIndexed { idx, ch ->
+                val num = idx + 1
+                val fileName = String.format("ch_%04d.xhtml", num)
+                val chTitleEsc = escapeXml(ch.title.trim().ifBlank { "第 $num 章" })
+                val bodyHtml = buildString {
+                    appendLine("  <h1>$chTitleEsc</h1>")
+                    ch.paragraphs.forEach { p ->
+                        val cleaned = escapeXml(p.trim())
+                        if (cleaned.isNotEmpty()) {
+                            appendLine("  <p>$cleaned</p>")
+                        }
+                    }
+                }
+                writeTextEntry(
+                    "OEBPS/$fileName",
+                    """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <title>$chTitleEsc</title>
+</head>
+<body>
+$bodyHtml</body>
+</html>"""
+                )
+            }
+        }
+    }
+
+    private fun escapeXml(input: String): String {
+        val sb = StringBuilder(input.length + 16)
+        for (ch in input) {
+            when (ch) {
+                '&' -> sb.append("&amp;")
+                '<' -> sb.append("&lt;")
+                '>' -> sb.append("&gt;")
+                '"' -> sb.append("&quot;")
+                '\'' -> sb.append("&#39;")
+                else -> {
+                    // Strip invalid XML 1.0 control characters
+                    val code = ch.code
+                    if (code == 0x9 || code == 0xA || code == 0xD || code >= 0x20) {
+                        sb.append(ch)
+                    }
+                }
+            }
+        }
+        return sb.toString()
+    }
 }

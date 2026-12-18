@@ -13,8 +13,8 @@ android {
         applicationId = "com.sakana.reader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "1.3.4"
+        versionCode = 35
+        versionName = "1.4.0"
 
         vectorDrawables {
             useSupportLibrary = true

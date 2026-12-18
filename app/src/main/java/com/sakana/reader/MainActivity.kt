@@ -138,11 +138,14 @@ import com.sakana.reader.ui.home.HomeScreen
 import com.sakana.reader.ui.home.HomeSettingsSheet
 import com.sakana.reader.ui.library.CollectionsAndFilterSheet
 import com.sakana.reader.ui.library.LibraryScreen
+import com.sakana.reader.engine.OnlineBookSearchResult
 import com.sakana.reader.ui.reader.CustomHighlightColorEditorSheet
 import com.sakana.reader.ui.reader.EpubReaderScreen
 import com.sakana.reader.ui.reader.PdfReaderScreen
 import com.sakana.reader.ui.reader.TapZoneEditorSheet
 import com.sakana.reader.ui.search.SearchScreen
+import com.sakana.reader.ui.sources.BookSourceManagerSheet
+import com.sakana.reader.ui.sources.OnlineBookDetailSheet
 import com.sakana.reader.ui.stats.StatsScreen
 import com.sakana.reader.ui.theme.AndroidReaderTheme
 import com.sakana.reader.ui.theme.ReaderTheme
@@ -373,6 +376,7 @@ private fun ReaderAppRoot(
     val dailyReadings by viewModel.dailyReadings.collectAsState()
     val dailyBookReadings by viewModel.dailyBookReadings.collectAsState()
     val totalAnnotationsCount by viewModel.totalAnnotationCount.collectAsState()
+    val bookSources by viewModel.bookSources.collectAsState()
     val readerSettings by viewModel.readerSettings.collectAsState()
     val viewMode by viewModel.libraryViewMode.collectAsState()
     val sortMode by viewModel.librarySortMode.collectAsState()
@@ -394,6 +398,8 @@ private fun ReaderAppRoot(
     var homeSettingsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showTapZoneEditorSheet by remember { mutableStateOf(false) }
     var showHighlightColorSheet by remember { mutableStateOf(false) }
+    var showBookSourceManagerSheet by remember { mutableStateOf(false) }
+    var selectedOnlineBook by remember { mutableStateOf<OnlineBookSearchResult?>(null) }
     var showLibraryCollectionsSheet by remember { mutableStateOf(false) }
     var collectionsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
 
@@ -417,6 +423,8 @@ private fun ReaderAppRoot(
         showHomeSettingsSheet = false
         showTapZoneEditorSheet = false
         showHighlightColorSheet = false
+        showBookSourceManagerSheet = false
+        selectedOnlineBook = null
         showLibraryCollectionsSheet = false
         closingReaderSnapshot = null
         closingBook = null
@@ -520,9 +528,12 @@ private fun ReaderAppRoot(
     }
 
     // Back-gesture handling for main shell: dismiss any open Liquid Glass sheet, else pop tab history back to Home
-    val anyShellSheetOpen = actionSheetBook != null || showHomeSettingsSheet || showTapZoneEditorSheet || showHighlightColorSheet || showLibraryCollectionsSheet
+    val anyShellSheetOpen = actionSheetBook != null || showHomeSettingsSheet || showTapZoneEditorSheet ||
+        showHighlightColorSheet || showBookSourceManagerSheet || selectedOnlineBook != null || showLibraryCollectionsSheet
     BackHandler(enabled = activeReadingBookId == null && transitionPhase == BookTransitionPhase.IDLE_SHELL && (anyShellSheetOpen || tabBackStack.isNotEmpty() || activeTabIndex != 0)) {
         when {
+            selectedOnlineBook != null -> selectedOnlineBook = null
+            showBookSourceManagerSheet -> showBookSourceManagerSheet = false
             showHighlightColorSheet -> showHighlightColorSheet = false
             showTapZoneEditorSheet -> showTapZoneEditorSheet = false
             actionSheetBook != null -> actionSheetBook = null
@@ -569,11 +580,22 @@ private fun ReaderAppRoot(
         }
     }
 
+    val bookSourceImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBookSourcesFromUri(uri)
+        }
+    }
+
     val openBookImport: () -> Unit = {
         bookImportLauncher.launch(arrayOf("application/epub+zip", "application/pdf", "application/octet-stream"))
     }
     val openFontImport: () -> Unit = {
         fontImportLauncher.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
+    }
+    val openBookSourceFileImport: () -> Unit = {
+        bookSourceImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
     }
 
     val activeBook = remember(allBooks, activeReadingBookId) {
@@ -797,11 +819,14 @@ private fun ReaderAppRoot(
                                 )
                                 else -> SearchScreen(
                                     books = allBooks,
+                                    bookSources = bookSources,
                                     onOpenBook = { openBookWithMorph(it) },
                                     onBookMoreClick = { book, anchor ->
                                         actionSheetAnchor = anchor
                                         actionSheetBook = book
                                     },
+                                    onOpenBookSourceManager = { showBookSourceManagerSheet = true },
+                                    onSelectOnlineBook = { hit -> selectedOnlineBook = hit },
                                 )
                             }
                         }
@@ -840,6 +865,7 @@ private fun ReaderAppRoot(
                         appThemeMode = appThemeMode,
                         readerSettings = readerSettings,
                         customFonts = customFonts,
+                        bookSourceCount = bookSources.size,
                         onDismiss = { showHomeSettingsSheet = false },
                         onChangeAppTheme = { viewModel.setAppThemeMode(it) },
                         onUpdateReaderSettings = { transform ->
@@ -847,6 +873,7 @@ private fun ReaderAppRoot(
                         },
                         onOpenTapZoneEditor = { showTapZoneEditorSheet = true },
                         onOpenHighlightColorEditor = { showHighlightColorSheet = true },
+                        onOpenBookSourceManager = { showBookSourceManagerSheet = true },
                         onImportBooks = {
                             showHomeSettingsSheet = false
                             openBookImport()
@@ -894,6 +921,36 @@ private fun ReaderAppRoot(
                             viewModel.showToast("已移除自定义高亮色")
                         },
                         onDismiss = { showHighlightColorSheet = false },
+                    )
+
+                    BookSourceManagerSheet(
+                        visible = showBookSourceManagerSheet,
+                        backdrop = shellBackdrop,
+                        sources = bookSources,
+                        onImportFromUrl = { url, onDone -> viewModel.importBookSourcesFromUrl(url, onDone) },
+                        onImportFromFile = openBookSourceFileImport,
+                        onImportFromRawJson = { raw, onDone -> viewModel.importBookSourcesFromRawJson(raw, onDone) },
+                        onToggleSource = { url, enabled -> viewModel.toggleBookSourceEnabled(url, enabled) },
+                        onSetAllEnabled = { enabled -> viewModel.setAllBookSourcesEnabled(enabled) },
+                        onDisableJsSources = { viewModel.disableJsBookSources() },
+                        onDeleteSource = { url -> viewModel.deleteBookSource(url) },
+                        onDeleteAllSources = { viewModel.deleteAllBookSources() },
+                        onDismiss = { showBookSourceManagerSheet = false },
+                    )
+
+                    OnlineBookDetailSheet(
+                        visible = selectedOnlineBook != null,
+                        hit = selectedOnlineBook,
+                        backdrop = shellBackdrop,
+                        repo = viewModel.repo,
+                        onBookPackaged = { book ->
+                            viewModel.showToast("已将《${book.title}》打包为 EPUB 加入书库")
+                        },
+                        onOpenBook = { book ->
+                            selectedOnlineBook = null
+                            openBookWithMorph(book)
+                        },
+                        onDismiss = { selectedOnlineBook = null },
                     )
 
                     CollectionsAndFilterSheet(

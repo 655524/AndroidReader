@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TouchApp
@@ -1425,11 +1426,13 @@ fun HomeSettingsSheet(
     appThemeMode: AppearanceMode,
     readerSettings: ReaderSettings,
     customFonts: List<CustomFontItem>,
+    bookSourceCount: Int = 0,
     onDismiss: () -> Unit,
     onChangeAppTheme: (AppearanceMode) -> Unit,
     onUpdateReaderSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onOpenTapZoneEditor: () -> Unit,
     onOpenHighlightColorEditor: () -> Unit = {},
+    onOpenBookSourceManager: () -> Unit = {},
     onImportBooks: () -> Unit,
     onImportGuide: () -> Unit,
     onImportFont: () -> Unit,
@@ -1445,7 +1448,7 @@ fun HomeSettingsSheet(
         anchorBounds = anchorBounds,
         backdrop = backdrop,
         expandedWidth = 330.dp,
-        expandedHeight = (544 + (if (readerSettings.volumeKeyPaging) 52 else 0) + (customFonts.size.coerceAtMost(3) * 44)).coerceAtMost(650).dp,
+        expandedHeight = (596 + (if (readerSettings.volumeKeyPaging) 52 else 0) + (customFonts.size.coerceAtMost(3) * 44)).coerceAtMost(660).dp,
         expandedCornerRadius = 28.dp,
         onDismiss = onDismiss,
     ) {
@@ -1633,6 +1636,54 @@ fun HomeSettingsSheet(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+
+                // Network Book Sources manager
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(glassChipBg)
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                        .clickable {
+                            onDismiss()
+                            onOpenBookSourceManager()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = colors.accentBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "网络书源管理",
+                                color = colors.labelPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = if (bookSourceCount == 0) "网络导入 Legado 书源 JSON，打包 EPUB 离线读" else "已导入 $bookSourceCount 条书源 · 点击导入或管理",
+                                color = colors.labelSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
 
