@@ -1,11 +1,13 @@
 package com.sakana.reader.ui.library
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -20,6 +22,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +49,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,14 +60,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -71,27 +76,43 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 import com.sakana.reader.data.local.BookCollectionCrossRef
 import com.sakana.reader.data.local.BookEntity
 import com.sakana.reader.data.local.CollectionEntity
@@ -114,9 +135,73 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.sakana.reader.ui.theme.ReaderTheme
 
+/**
+ * Bulletproof long-press drag detector operating in [PointerEventPass.Initial]:
+ * - Normal taps and scrolls pass straight through untouched to child clickables & Lazy scrolling.
+ * - Once held stationary past [longPressTimeoutMillis], consumes all subsequent MOVE & UP events
+ *   in the Initial pass so neither Lazy scrolling nor child clickable can ever hijack or trigger!
+ */
+private suspend fun PointerInputScope.detectInitialLongPressDrag(
+    onDragStart: (Offset) -> Boolean,
+    onDrag: (position: Offset, dragAmount: Offset) -> Unit,
+    onDragEnd: () -> Unit,
+) {
+    val touchSlop = viewConfiguration.touchSlop
+    val longPressMs = viewConfiguration.longPressTimeoutMillis
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val downPos = down.position
+        var cancelled = false
+        var lifted = false
+
+        val timedOut = withTimeoutOrNull(longPressMs) {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null || !change.pressed) {
+                    lifted = true
+                    break
+                }
+                if ((change.position - downPos).getDistance() > touchSlop) {
+                    cancelled = true
+                    break
+                }
+            }
+            false
+        } == null
+
+        if (!timedOut || cancelled || lifted) return@awaitEachGesture
+        if (!onDragStart(downPos)) return@awaitEachGesture
+
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id }
+            if (change == null) {
+                onDragEnd()
+                break
+            }
+            if (!change.pressed) {
+                change.consume()
+                onDragEnd()
+                break
+            }
+            val delta = change.positionChange()
+            change.consume()
+            if (delta != Offset.Zero) {
+                onDrag(change.position, delta)
+            }
+        }
+    }
+}
+
 private sealed interface LibraryDisplayEntry {
     data class SingleBook(val book: BookEntity) : LibraryDisplayEntry
     data class SeriesFolder(val seriesName: String, val books: List<BookEntity>) : LibraryDisplayEntry
+}
+
+private fun LibraryDisplayEntry.entryKey(): String = when (this) {
+    is LibraryDisplayEntry.SingleBook -> "book_${book.id}"
+    is LibraryDisplayEntry.SeriesFolder -> "series_${seriesName}"
 }
 
 @Composable
@@ -140,13 +225,33 @@ fun LibraryScreen(
     onImportBooks: () -> Unit,
     onDeleteBooks: (List<BookEntity>) -> Unit,
     onReorderManualBooks: (Int, Int) -> Unit,
+    onCommitManualOrder: (List<String>) -> Unit = {},
 ) {
     val colors = ReaderTheme.colors
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
     var showOverflowGlassMenu by remember { mutableStateOf(false) }
     var activeSeriesName by remember { mutableStateOf<String?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedBookIds by remember { mutableStateOf(setOf<String>()) }
     var manualReorderMode by remember { mutableStateOf(false) }
+
+    // Direct Long-Press Drag-to-Reorder state (works seamlessly in BOTH List & Grid views!)
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var dragPointerInContainer by remember { mutableStateOf(Offset.Zero) }
+    var localDragEntries by remember { mutableStateOf<List<LibraryDisplayEntry>?>(null) }
+    var pendingCommittedEntries by remember { mutableStateOf<List<LibraryDisplayEntry>?>(null) }
+    var dragHasMoved by remember { mutableStateOf(false) }
+    var lastSwapElapsedMs by remember { mutableLongStateOf(0L) }
+    var suppressClickUntilMs by remember { mutableLongStateOf(0L) }
+    var listContainerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var gridContainerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val listItemRects = remember { mutableMapOf<String, ComposeRect>() }
+    val gridItemRects = remember { mutableMapOf<String, ComposeRect>() }
 
     LaunchedEffect(selectedCollectionId) {
         activeSeriesName = null
@@ -211,6 +316,134 @@ fun LibraryScreen(
                     }
                 }
             }
+        }
+    }
+
+    val activeEntries: List<LibraryDisplayEntry> = localDragEntries ?: pendingCommittedEntries ?: displayEntries
+    val latestDisplayEntries by rememberUpdatedState(displayEntries)
+    val latestCanDragReorder by rememberUpdatedState(!selectionMode && !manualReorderMode && activeSeriesName == null)
+    val latestOnCommitManualOrder by rememberUpdatedState(onCommitManualOrder)
+
+    LaunchedEffect(displayEntries) {
+        if (draggingKey == null && pendingCommittedEntries != null) {
+            pendingCommittedEntries = null
+        }
+    }
+    LaunchedEffect(pendingCommittedEntries) {
+        if (pendingCommittedEntries != null) {
+            delay(450L)
+            pendingCommittedEntries = null
+        }
+    }
+    LaunchedEffect(viewMode, selectedCollectionId, selectedFilter, activeSeriesName) {
+        draggingKey = null
+        dragOffsetX = 0f
+        dragOffsetY = 0f
+        localDragEntries = null
+        listItemRects.clear()
+        gridItemRects.clear()
+    }
+
+    fun trySwapDraggedItem(itemRects: MutableMap<String, ComposeRect>, isGrid: Boolean) {
+        val key = draggingKey ?: return
+        val curList = localDragEntries ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastSwapElapsedMs < 155L) return
+        val fromIdx = curList.indexOfFirst { it.entryKey() == key }
+        if (fromIdx < 0) return
+
+        val ptr = dragPointerInContainer
+        var targetKey: String? = null
+        var targetRect: ComposeRect? = null
+        for (entry in curList) {
+            val k = entry.entryKey()
+            if (k == key) continue
+            val r = itemRects[k] ?: continue
+            val padX = r.width * 0.10f
+            val padY = r.height * 0.12f
+            val hit = if (isGrid) {
+                ptr.x in (r.left + padX)..(r.right - padX) && ptr.y in (r.top + padY)..(r.bottom - padY)
+            } else {
+                ptr.y in (r.top + padY)..(r.bottom - padY)
+            }
+            if (hit) {
+                targetKey = k
+                targetRect = r
+                break
+            }
+        }
+        val tKey = targetKey ?: return
+        val tRect = targetRect ?: return
+        val toIdx = curList.indexOfFirst { it.entryKey() == tKey }
+        if (toIdx < 0 || toIdx == fromIdx) return
+
+        val fromRect = itemRects[key]
+        val updated = curList.toMutableList()
+        val moved = updated.removeAt(fromIdx)
+        updated.add(toIdx, moved)
+        localDragEntries = updated
+        if (fromRect != null) {
+            if (isGrid) {
+                dragOffsetX += fromRect.left - tRect.left
+            }
+            dragOffsetY += fromRect.top - tRect.top
+        }
+        itemRects[key] = tRect
+        lastSwapElapsedMs = now
+        dragHasMoved = true
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
+    fun finishDragReorder() {
+        val finalEntries = localDragEntries
+        val moved = dragHasMoved
+        draggingKey = null
+        dragOffsetX = 0f
+        dragOffsetY = 0f
+        dragHasMoved = false
+        localDragEntries = null
+        suppressClickUntilMs = SystemClock.elapsedRealtime() + 180L
+        if (moved && finalEntries != null) {
+            pendingCommittedEntries = finalEntries
+            val orderedIds = finalEntries.flatMap { entry ->
+                when (entry) {
+                    is LibraryDisplayEntry.SingleBook -> listOf(entry.book.id)
+                    is LibraryDisplayEntry.SeriesFolder -> entry.books.map { it.id }
+                }
+            }
+            latestOnCommitManualOrder(orderedIds)
+        }
+    }
+
+    // Smooth edge auto-scrolling when dragging a book near the top or bottom of the Library viewport
+    LaunchedEffect(draggingKey, viewMode) {
+        if (draggingKey == null) return@LaunchedEffect
+        val edgeZonePx = with(density) { 86.dp.toPx() }
+        val maxStepPx = with(density) { 11.dp.toPx() }
+        while (draggingKey != null) {
+            val isGrid = viewMode == LibraryViewMode.GRID
+            val coords = if (isGrid) gridContainerCoords else listContainerCoords
+            val viewportH = coords?.size?.height?.toFloat() ?: 0f
+            if (viewportH > 0f) {
+                val py = dragPointerInContainer.y
+                val scrollDelta = when {
+                    py < edgeZonePx -> -maxStepPx * ((edgeZonePx - py) / edgeZonePx).coerceIn(0f, 1f)
+                    py > viewportH - edgeZonePx -> maxStepPx * ((py - (viewportH - edgeZonePx)) / edgeZonePx).coerceIn(0f, 1f)
+                    else -> 0f
+                }
+                if (abs(scrollDelta) > 0.5f) {
+                    val consumed = if (isGrid) {
+                        gridState.scrollBy(scrollDelta)
+                    } else {
+                        listState.scrollBy(scrollDelta)
+                    }
+                    if (abs(consumed) > 0.2f) {
+                        dragOffsetY += consumed
+                        trySwapDraggedItem(if (isGrid) gridItemRects else listItemRects, isGrid = isGrid)
+                    }
+                }
+            }
+            delay(16L)
         }
     }
 
@@ -304,24 +537,90 @@ fun LibraryScreen(
                         }
                     }
                 } else if (activeViewMode == LibraryViewMode.LIST) {
-                    // List View with animated item reordering & filtering
+                    // List View with native long-press drag-to-reorder & animated item placement
                     val hasFilterBar = selectedFilter != LibraryFilter.ALL || selectedCollectionId != null
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        state = listState,
+                        userScrollEnabled = draggingKey == null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned { listContainerCoords = it }
+                            .pointerInput(Unit) {
+                                detectInitialLongPressDrag(
+                                    onDragStart = { startOffset ->
+                                        if (!latestCanDragReorder) return@detectInitialLongPressDrag false
+                                        val entriesNow = latestDisplayEntries
+                                        if (entriesNow.size < 2) return@detectInitialLongPressDrag false
+                                        val hitKey = entriesNow.firstOrNull { entry ->
+                                            val r = listItemRects[entry.entryKey()]
+                                            r != null && startOffset.y in r.top..r.bottom
+                                        }?.entryKey() ?: return@detectInitialLongPressDrag false
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        localDragEntries = entriesNow.toList()
+                                        draggingKey = hitKey
+                                        dragOffsetX = 0f
+                                        dragOffsetY = 0f
+                                        dragHasMoved = false
+                                        dragPointerInContainer = startOffset
+                                        lastSwapElapsedMs = 0L
+                                        true
+                                    },
+                                    onDrag = { pos, dragAmount ->
+                                        if (draggingKey == null) return@detectInitialLongPressDrag
+                                        dragOffsetY += dragAmount.y
+                                        dragPointerInContainer = pos
+                                        trySwapDraggedItem(listItemRects, isGrid = false)
+                                    },
+                                    onDragEnd = { finishDragReorder() },
+                                )
+                            },
                         contentPadding = PaddingValues(
                             top = if (hasFilterBar) 4.dp else statusBarTop + 70.dp,
                             bottom = 128.dp
                         )
                     ) {
                         itemsIndexed(
-                            items = displayEntries,
-                            key = { _, item ->
-                                when (item) {
-                                    is LibraryDisplayEntry.SingleBook -> item.book.id
-                                    is LibraryDisplayEntry.SeriesFolder -> "series_${item.seriesName}"
-                                }
-                            }
+                            items = activeEntries,
+                            key = { _, item -> item.entryKey() }
                         ) { index, entry ->
+                            val eKey = entry.entryKey()
+                            val isBeingDragged = draggingKey == eKey
+                            val dragScale by animateFloatAsState(
+                                targetValue = if (isBeingDragged) 1.028f else 1f,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                                label = "list_drag_scale"
+                            )
+                            val itemDragModifier = Modifier
+                                .then(if (!isBeingDragged) Modifier.animateItem() else Modifier)
+                                .zIndex(if (isBeingDragged) 10f else 0f)
+                                .onGloballyPositioned { coords ->
+                                    val parent = listContainerCoords
+                                    if (!isBeingDragged && parent != null && parent.isAttached && coords.isAttached) {
+                                        listItemRects[eKey] = parent.localBoundingBoxOf(coords, clipBounds = false)
+                                    }
+                                }
+                                .graphicsLayer {
+                                    translationY = if (isBeingDragged) dragOffsetY else 0f
+                                    scaleX = dragScale
+                                    scaleY = dragScale
+                                }
+                                .then(
+                                    if (isBeingDragged) {
+                                        Modifier
+                                            .padding(horizontal = 8.dp)
+                                            .shadow(14.dp, RoundedCornerShape(16.dp))
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(colors.cardSurface.copy(alpha = 0.96f))
+                                            .border(
+                                                0.8.dp,
+                                                if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+                                                RoundedCornerShape(16.dp)
+                                            )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+
                             when (entry) {
                                 is LibraryDisplayEntry.SingleBook -> {
                                     val book = entry.book
@@ -332,37 +631,78 @@ fun LibraryScreen(
                                         isSelected = isSelected,
                                         reorderMode = manualReorderMode,
                                         canMoveUp = index > 0,
-                                        canMoveDown = index < displayEntries.lastIndex,
+                                        canMoveDown = index < activeEntries.lastIndex,
                                         onMoveUp = { onReorderManualBooks(index, index - 1) },
                                         onMoveDown = { onReorderManualBooks(index, index + 1) },
                                         onClick = {
+                                            if (draggingKey != null || SystemClock.elapsedRealtime() < suppressClickUntilMs) return@LibraryListRow
                                             if (selectionMode) {
                                                 selectedBookIds = if (isSelected) selectedBookIds - book.id else selectedBookIds + book.id
                                             } else {
                                                 onOpenBook(book)
                                             }
                                         },
-                                        onMoreClick = { origin -> onBookMoreClick(book, origin) },
-                                        modifier = Modifier.animateItem(),
+                                        onMoreClick = { origin ->
+                                            if (draggingKey != null || SystemClock.elapsedRealtime() < suppressClickUntilMs) return@LibraryListRow
+                                            onBookMoreClick(book, origin)
+                                        },
+                                        modifier = itemDragModifier,
                                     )
                                 }
                                 is LibraryDisplayEntry.SeriesFolder -> {
                                     SeriesListRow(
                                         seriesName = entry.seriesName,
                                         books = entry.books,
-                                        onClick = { activeSeriesName = entry.seriesName },
-                                        modifier = Modifier.animateItem(),
+                                        onClick = {
+                                            if (draggingKey != null || SystemClock.elapsedRealtime() < suppressClickUntilMs) return@SeriesListRow
+                                            activeSeriesName = entry.seriesName
+                                        },
+                                        modifier = itemDragModifier,
                                     )
                                 }
                             }
                         }
                     }
                 } else {
-                    // Grid View with animated item placement
+                    // Grid View with native 2D long-press drag-to-reorder & animated item placement
                     val hasFilterBar = selectedFilter != LibraryFilter.ALL || selectedCollectionId != null
                     LazyVerticalGrid(
+                        state = gridState,
                         columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = draggingKey == null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned { gridContainerCoords = it }
+                            .pointerInput(Unit) {
+                                detectInitialLongPressDrag(
+                                    onDragStart = { startOffset ->
+                                        if (!latestCanDragReorder) return@detectInitialLongPressDrag false
+                                        val entriesNow = latestDisplayEntries
+                                        if (entriesNow.size < 2) return@detectInitialLongPressDrag false
+                                        val hitKey = entriesNow.firstOrNull { entry ->
+                                            val r = gridItemRects[entry.entryKey()]
+                                            r != null && startOffset.x in r.left..r.right && startOffset.y in r.top..r.bottom
+                                        }?.entryKey() ?: return@detectInitialLongPressDrag false
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        localDragEntries = entriesNow.toList()
+                                        draggingKey = hitKey
+                                        dragOffsetX = 0f
+                                        dragOffsetY = 0f
+                                        dragHasMoved = false
+                                        dragPointerInContainer = startOffset
+                                        lastSwapElapsedMs = 0L
+                                        true
+                                    },
+                                    onDrag = { pos, dragAmount ->
+                                        if (draggingKey == null) return@detectInitialLongPressDrag
+                                        dragOffsetX += dragAmount.x
+                                        dragOffsetY += dragAmount.y
+                                        dragPointerInContainer = pos
+                                        trySwapDraggedItem(gridItemRects, isGrid = true)
+                                    },
+                                    onDragEnd = { finishDragReorder() },
+                                )
+                            },
                         contentPadding = PaddingValues(
                             start = 18.dp,
                             end = 18.dp,
@@ -373,14 +713,33 @@ fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
                         items(
-                            items = displayEntries,
-                            key = { item ->
-                                when (item) {
-                                    is LibraryDisplayEntry.SingleBook -> item.book.id
-                                    is LibraryDisplayEntry.SeriesFolder -> "grid_series_${item.seriesName}"
-                                }
-                            }
+                            items = activeEntries,
+                            key = { item -> item.entryKey() }
                         ) { entry ->
+                            val eKey = entry.entryKey()
+                            val isBeingDragged = draggingKey == eKey
+                            val dragScale by animateFloatAsState(
+                                targetValue = if (isBeingDragged) 1.07f else 1f,
+                                animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
+                                label = "grid_drag_scale"
+                            )
+                            val gridDragModifier = Modifier
+                                .then(if (!isBeingDragged) Modifier.animateItem() else Modifier)
+                                .zIndex(if (isBeingDragged) 10f else 0f)
+                                .onGloballyPositioned { coords ->
+                                    val parent = gridContainerCoords
+                                    if (!isBeingDragged && parent != null && parent.isAttached && coords.isAttached) {
+                                        gridItemRects[eKey] = parent.localBoundingBoxOf(coords, clipBounds = false)
+                                    }
+                                }
+                                .graphicsLayer {
+                                    translationX = if (isBeingDragged) dragOffsetX else 0f
+                                    translationY = if (isBeingDragged) dragOffsetY else 0f
+                                    scaleX = dragScale
+                                    scaleY = dragScale
+                                    alpha = if (isBeingDragged) 0.95f else 1f
+                                }
+
                             when (entry) {
                                 is LibraryDisplayEntry.SingleBook -> {
                                     val book = entry.book
@@ -390,22 +749,29 @@ fun LibraryScreen(
                                         selectionMode = selectionMode,
                                         isSelected = isSelected,
                                         onClick = {
+                                            if (draggingKey != null || SystemClock.elapsedRealtime() < suppressClickUntilMs) return@LibraryGridItem
                                             if (selectionMode) {
                                                 selectedBookIds = if (isSelected) selectedBookIds - book.id else selectedBookIds + book.id
                                             } else {
                                                 onOpenBook(book)
                                             }
                                         },
-                                        onMoreClick = { origin -> onBookMoreClick(book, origin) },
-                                        modifier = Modifier.animateItem(),
+                                        onMoreClick = { origin ->
+                                            if (draggingKey != null || SystemClock.elapsedRealtime() < suppressClickUntilMs) return@LibraryGridItem
+                                            onBookMoreClick(book, origin)
+                                        },
+                                        modifier = gridDragModifier,
                                     )
                                 }
                                 is LibraryDisplayEntry.SeriesFolder -> {
                                     SeriesGridItem(
                                         seriesName = entry.seriesName,
                                         books = entry.books,
-                                        onClick = { activeSeriesName = entry.seriesName },
-                                        modifier = Modifier.animateItem(),
+                                        onClick = {
+                                            if (draggingKey != null || SystemClock.elapsedRealtime() < suppressClickUntilMs) return@SeriesGridItem
+                                            activeSeriesName = entry.seriesName
+                                        },
+                                        modifier = gridDragModifier,
                                     )
                                 }
                             }

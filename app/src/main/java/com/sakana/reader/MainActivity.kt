@@ -71,6 +71,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -97,6 +98,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -538,6 +540,14 @@ private fun ReaderAppRoot(
             GlassNavItem("search", "搜索", Icons.Outlined.Search, Icons.Rounded.Search),
         )
     }
+    var navBarTopYInRoot by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    var navBarBottomYInRoot by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    var homeDarkButtonOverlap by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(activeTabIndex, resolvedDarkTheme) {
+        if (activeTabIndex != 0 || resolvedDarkTheme) {
+            homeDarkButtonOverlap = 0f
+        }
+    }
 
     val showShell = transitionPhase != BookTransitionPhase.IDLE_READER
     val isOpeningBook = transitionPhase == BookTransitionPhase.OPENING
@@ -677,6 +687,16 @@ private fun ReaderAppRoot(
                                     onResetTodayReadingTime = { viewModel.resetTodayReadingTime() },
                                     onUpdateYearlyGoal = { viewModel.setYearlyBookGoal(it) },
                                     onGoToLibrary = { switchTab(1) },
+                                    onDarkButtonBoundsChanged = { topY, bottomY ->
+                                        if (bottomY <= topY || navBarBottomYInRoot <= navBarTopYInRoot) {
+                                            homeDarkButtonOverlap = 0f
+                                        } else {
+                                            val navH = (navBarBottomYInRoot - navBarTopYInRoot).coerceAtLeast(1f)
+                                            val inter = (minOf(bottomY, navBarBottomYInRoot) - maxOf(topY, navBarTopYInRoot))
+                                                .coerceAtLeast(0f)
+                                            homeDarkButtonOverlap = (inter / navH).coerceIn(0f, 1f)
+                                        }
+                                    },
                                 )
                                 1 -> LibraryScreen(
                                     books = filteredBooks,
@@ -704,6 +724,7 @@ private fun ReaderAppRoot(
                                     onImportBooks = openBookImport,
                                     onDeleteBooks = { viewModel.deleteBooks(it) },
                                     onReorderManualBooks = { from, to -> viewModel.reorderManualBooks(from, to) },
+                                    onCommitManualOrder = { ids -> viewModel.commitManualBookOrder(ids) },
                                 )
                                 else -> SearchScreen(
                                     books = allBooks,
@@ -731,7 +752,15 @@ private fun ReaderAppRoot(
                         items = navItems,
                         selectedIndex = activeTabIndex,
                         onSelect = { switchTab(it) },
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        darkUnderlayOverlap = if (activeTabIndex == 0 && !colors.isDark) homeDarkButtonOverlap else 0f,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                val vPadPx = with(density) { 14.dp.toPx() }
+                                navBarTopYInRoot = pos.y + vPadPx
+                                navBarBottomYInRoot = pos.y + coords.size.height.toFloat() - vPadPx
+                            }
                     )
 
                     // In-window AGSL Liquid Glass Shell Popovers anchored directly to their trigger buttons!

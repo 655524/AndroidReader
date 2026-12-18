@@ -101,56 +101,8 @@ fun PageTurnTransitionOverlay(
                 val rTR = screenCorners.topRight.coerceIn(0f, maxAllowedR)
                 val rBL = screenCorners.bottomLeft.coerceIn(0f, maxAllowedR)
                 val rBR = screenCorners.bottomRight.coerceIn(0f, maxAllowedR)
-                val leadingCorner = if (isForward) max(rTR, rBR) else max(rTL, rBL)
 
-                // Soft depth shadow cast by the elevated full-screen sheet onto the lower page.
-                // Starts slightly behind the curved corner arc so the shadow hugs the phone's corner radius seamlessly!
-                val shadowW = 36.dp.toPx()
-                val shadowFade = min(1f, p * 6f)
-                val overlap = (leadingCorner * 0.55f).coerceAtMost(w * 0.2f)
-                if (shadowFade > 0.004f) {
-                    if (isForward) {
-                        val edgeX = w + shiftX
-                        if (edgeX > -shadowW && edgeX < w + 2f) {
-                            val startX = edgeX - overlap
-                            val endX = edgeX + shadowW
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    0.00f to Color.Black.copy(alpha = (if (isDark) 0.72f else 0.28f) * shadowFade),
-                                    (overlap / (endX - startX).coerceAtLeast(1f)).coerceIn(0.05f, 0.75f) to
-                                        Color.Black.copy(alpha = (if (isDark) 0.62f else 0.22f) * shadowFade),
-                                    0.78f to Color.Black.copy(alpha = (if (isDark) 0.20f else 0.06f) * shadowFade),
-                                    1.00f to Color.Transparent,
-                                    startX = startX,
-                                    endX = endX
-                                ),
-                                topLeft = Offset(startX, 0f),
-                                size = Size((endX - startX).coerceAtLeast(1f), h)
-                            )
-                        }
-                    } else {
-                        val edgeX = shiftX
-                        if (edgeX > 0f && edgeX < w + shadowW) {
-                            val startX = edgeX - shadowW
-                            val endX = edgeX + overlap
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    0.00f to Color.Transparent,
-                                    0.22f to Color.Black.copy(alpha = (if (isDark) 0.20f else 0.06f) * shadowFade),
-                                    (shadowW / (endX - startX).coerceAtLeast(1f)).coerceIn(0.25f, 0.95f) to
-                                        Color.Black.copy(alpha = (if (isDark) 0.62f else 0.22f) * shadowFade),
-                                    1.00f to Color.Black.copy(alpha = (if (isDark) 0.72f else 0.28f) * shadowFade),
-                                    startX = startX,
-                                    endX = endX
-                                ),
-                                topLeft = Offset(startX, 0f),
-                                size = Size((endX - startX).coerceAtLeast(1f), h)
-                            )
-                        }
-                    }
-                }
-
-                // Full-screen sliding sheet clipped to all 4 physical display corner radii!
+                // Full-screen sliding sheet path matching all 4 physical display corner radii
                 val cardRect = Rect(shiftX, 0f, shiftX + w, h)
                 val cardRoundRect = RoundRect(
                     rect = cardRect,
@@ -160,6 +112,40 @@ fun PageTurnTransitionOverlay(
                     bottomLeft = CornerRadius(rBL, rBL),
                 )
                 val cardPath = Path().apply { addRoundRect(cardRoundRect) }
+
+                // True rounded-corner depth shadow cast by shifting the exact rounded sheet silhouette
+                // outward along the leading edge — guarantees ZERO rectangular corner overhang at
+                // top-right / bottom-right (forward) or top-left / bottom-left (backward) on white pages!
+                val shadowW = 34.dp.toPx()
+                val shadowFade = min(1f, p * 6f)
+                if (shadowFade > 0.004f) {
+                    val steps = 16
+                    val totalStrength = if (isDark) 0.85f else 0.22f
+                    val dir = if (isForward) 1f else -1f
+                    val shadowPath = Path()
+                    for (step in steps downTo 1) {
+                        val frac = step.toFloat() / steps.toFloat()
+                        val dx = dir * shadowW * frac * frac
+                        val layerAlpha = (totalStrength * shadowFade * (1f - frac * 0.70f) / (steps * 0.64f))
+                            .coerceIn(0f, 0.25f)
+                        if (layerAlpha > 0.001f) {
+                            shadowPath.reset()
+                            shadowPath.addRoundRect(
+                                RoundRect(
+                                    rect = Rect(shiftX + dx, 0f, shiftX + w + dx, h),
+                                    topLeft = CornerRadius(rTL, rTL),
+                                    topRight = CornerRadius(rTR, rTR),
+                                    bottomRight = CornerRadius(rBR, rBR),
+                                    bottomLeft = CornerRadius(rBL, rBL),
+                                )
+                            )
+                            drawPath(
+                                path = shadowPath,
+                                color = Color.Black.copy(alpha = layerAlpha)
+                            )
+                        }
+                    }
+                }
 
                 clipPath(cardPath) {
                     withTransform({ translate(left = shiftX, top = 0f) }) {

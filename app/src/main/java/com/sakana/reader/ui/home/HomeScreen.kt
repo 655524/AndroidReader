@@ -54,6 +54,7 @@ import com.kyant.backdrop.Backdrop
 import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +110,7 @@ fun HomeScreen(
     onResetTodayReadingTime: () -> Unit,
     onUpdateYearlyGoal: (Int) -> Unit,
     onGoToLibrary: () -> Unit,
+    onDarkButtonBoundsChanged: (topY: Float, bottomY: Float) -> Unit = { _, _ -> },
 ) {
     val colors = ReaderTheme.colors
     val listState = rememberLazyListState()
@@ -396,6 +398,7 @@ fun HomeScreen(
                 onEditYearlyGoal = { showYearlyGoalDialog = true },
                 onOpenStreakInfo = { showStreakDialog = true },
                 onOpenBook = onOpenBook,
+                onDarkButtonBoundsChanged = onDarkButtonBoundsChanged,
             )
         }
     }
@@ -939,6 +942,7 @@ private fun ReadingGoalsSection(
     onEditYearlyGoal: () -> Unit,
     onOpenStreakInfo: () -> Unit,
     onOpenBook: (BookEntity) -> Unit,
+    onDarkButtonBoundsChanged: (topY: Float, bottomY: Float) -> Unit = { _, _ -> },
 ) {
     val colors = ReaderTheme.colors
     val targetFraction = (stats.todaySeconds.toFloat() / (stats.dailyGoalMinutes * 60).coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -1069,10 +1073,17 @@ private fun ReadingGoalsSection(
         )
         val ctaInteraction = remember { MutableInteractionSource() }
         val ctaScale = rememberApplePressScale(ctaInteraction, pressedScale = 0.972f)
+        DisposableEffect(Unit) {
+            onDispose { onDarkButtonBoundsChanged(0f, 0f) }
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(58.dp)
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    onDarkButtonBoundsChanged(pos.y, pos.y + coords.size.height.toFloat())
+                }
                 .graphicsLayer {
                     scaleX = ctaScale
                     scaleY = ctaScale

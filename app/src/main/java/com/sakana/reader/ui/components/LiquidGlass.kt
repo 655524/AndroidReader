@@ -86,7 +86,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -478,6 +480,7 @@ fun LiquidGlassBottomNavBar(
     items: List<GlassNavItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
+    darkUnderlayOverlap: Float = 0f,
     modifier: Modifier = Modifier,
 ) {
     val colors = ReaderTheme.colors
@@ -533,15 +536,27 @@ fun LiquidGlassBottomNavBar(
     val lensScaleX = lerp(1.0f, 1.15f, pressProgress) * (1f + stretchFactor * 0.055f)
     val lensScaleY = lerp(1.0f, 1.32f, pressProgress) * (1f - stretchFactor * 0.032f)
 
-    val dockSurfaceTint = remember(colors.isDark) {
-        if (colors.isDark) Color(0x1E141418) else Color(0x16181A22)
+    // Smoothly adapts Light-Mode glass frosting & text contrast when dark UI (e.g. solid black
+    // "继续阅读" button or dark book covers) scrolls beneath the floating Liquid Glass dock!
+    val smoothDarkOverlap by animateFloatAsState(
+        targetValue = if (colors.isDark) 0f else darkUnderlayOverlap.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 160),
+        label = "nav_dark_underlay_overlap"
+    )
+
+    val dockSurfaceTint = if (colors.isDark) {
+        Color(0x1E141418)
+    } else {
+        // Cool pearl frost: calm silver-white over #FFFFFF pages (never glaring!), yet lifts
+        // cleanly to readable frosted silver over solid black buttons / dark covers!
+        Color(0xFFECEEF3).copy(alpha = lerp(0.54f, 0.78f, smoothDarkOverlap))
     }
     val dockTopSheen = remember(colors.isDark) {
         Brush.verticalGradient(
-            0.00f to Color.White.copy(alpha = if (colors.isDark) 0.055f else 0.10f),
+            0.00f to Color.White.copy(alpha = if (colors.isDark) 0.055f else 0.22f),
             0.28f to Color.Transparent,
             0.84f to Color.Transparent,
-            1.00f to if (colors.isDark) Color.White.copy(alpha = 0.02f) else Color.Black.copy(alpha = 0.042f),
+            1.00f to if (colors.isDark) Color.White.copy(alpha = 0.02f) else Color.Black.copy(alpha = 0.045f),
         )
     }
     val dockBorderBrush = remember(colors.isDark) {
@@ -557,10 +572,10 @@ fun LiquidGlassBottomNavBar(
         } else {
             Brush.linearGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.38f),
+                    Color.White.copy(alpha = 0.56f),
                     Color.Black.copy(alpha = 0.065f),
                     Color.Black.copy(alpha = 0.095f),
-                    Color.White.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.36f),
                 )
             )
         }
@@ -591,14 +606,18 @@ fun LiquidGlassBottomNavBar(
                         effects = {
                             vibrancy()
                             colorControls(
-                                brightness = if (colors.isDark) 0.03f else -0.045f,
-                                contrast = if (colors.isDark) 1.04f else 1.03f,
-                                saturation = if (colors.isDark) 1.15f else 1.06f,
+                                brightness = if (colors.isDark) {
+                                    0.03f
+                                } else {
+                                    lerp(-0.02f, 0.045f, smoothDarkOverlap)
+                                },
+                                contrast = if (colors.isDark) 1.04f else 1.02f,
+                                saturation = if (colors.isDark) 1.15f else 1.04f,
                             )
-                            blur(3.6.dp.toPx())
+                            blur((if (colors.isDark) 3.6.dp else lerp(5.2f, 7.0f, smoothDarkOverlap).dp).toPx())
                             lens(
-                                refractionHeight = 20.dp.toPx(),
-                                refractionAmount = 38.dp.toPx(),
+                                refractionHeight = (if (colors.isDark) 20.dp else 17.dp).toPx(),
+                                refractionAmount = (if (colors.isDark) 38.dp else 28.dp).toPx(),
                                 depthEffect = true,
                                 chromaticAberration = true,
                             )
@@ -782,17 +801,21 @@ fun LiquidGlassBottomNavBar(
                                         brightness = if (colors.isDark) {
                                             lerp(0.03f, 0.06f, pressProgress)
                                         } else {
-                                            lerp(-0.015f, -0.028f, pressProgress)
+                                            lerp(
+                                                lerp(-0.01f, 0.04f, smoothDarkOverlap),
+                                                lerp(-0.02f, 0.03f, smoothDarkOverlap),
+                                                pressProgress
+                                            )
                                         },
                                         contrast = if (colors.isDark) {
                                             lerp(1.03f, 1.07f, pressProgress)
                                         } else {
-                                            lerp(1.02f, 1.05f, pressProgress)
+                                            lerp(1.02f, 1.04f, pressProgress)
                                         },
                                         saturation = if (colors.isDark) {
                                             lerp(1.10f, 1.22f, pressProgress)
                                         } else {
-                                            lerp(1.06f, 1.14f, pressProgress)
+                                            lerp(1.05f, 1.12f, pressProgress)
                                         },
                                     )
                                     blur(lensBlurDp.toPx())
@@ -851,8 +874,12 @@ fun LiquidGlassBottomNavBar(
                                     if (colors.isDark) {
                                         drawRect(Color.White.copy(alpha = lerp(0.09f, 0.055f, pressProgress)))
                                     } else {
-                                        // Restrained cool-tinted frosted glass on light backgrounds (never washed-out bright white!)
-                                        drawRect(Color(0xFF1A1C24).copy(alpha = lerp(0.075f, 0.038f, pressProgress)))
+                                        // Sculpted pearl-mist pill: restrained cool tone on white pages,
+                                        // staying high-contrast and legible over black buttons / dark covers!
+                                        val restAlpha = lerp(0.46f, 0.72f, smoothDarkOverlap)
+                                        val pressedAlpha = lerp(0.28f, 0.52f, smoothDarkOverlap)
+                                        val pillBase = lerpColor(Color(0xFFE0E3EB), Color(0xFFF3F4F8), smoothDarkOverlap)
+                                        drawRect(pillBase.copy(alpha = lerp(restAlpha, pressedAlpha, pressProgress)))
                                     }
                                     // Curved top-to-bottom internal lens caustic sheen
                                     drawRect(
@@ -908,9 +935,13 @@ fun LiquidGlassBottomNavBar(
                             val isSelected = index == activePreviewIndex
                             val contentColor by animateColorAsState(
                                 targetValue = if (isSelected) {
-                                    colors.labelPrimary
+                                    if (colors.isDark) colors.labelPrimary else Color(0xFF0A0A0D)
                                 } else {
-                                    colors.labelSecondary
+                                    if (colors.isDark) {
+                                        colors.labelSecondary
+                                    } else {
+                                        lerpColor(colors.labelSecondary, Color(0xFF28282E), smoothDarkOverlap)
+                                    }
                                 },
                                 label = "nav_tint"
                             )

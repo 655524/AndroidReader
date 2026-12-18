@@ -342,6 +342,8 @@ fun EpubReaderScreen(
     val turnProgressAnim = remember { Animatable(0f) }
     val turnLiftAnim = remember { Animatable(0f) }
     var turnLiftJob by remember { mutableStateOf<Job?>(null) }
+    var isLiveDraggingTurn by remember { mutableStateOf(false) }
+    var liveDragProgress by remember { mutableFloatStateOf(0f) }
     var isTurning by remember { mutableStateOf(false) }
     var isAnimatingTurn by remember { mutableStateOf(false) }
 
@@ -726,6 +728,8 @@ fun EpubReaderScreen(
                 try {
                     turnLiftJob?.cancel()
                     turnLiftAnim.snapTo(0f)
+                    isLiveDraggingTurn = false
+                    liveDragProgress = 0f
                     if (snap != null) {
                         turnSnapshot = snap
                         turnForward = forward
@@ -1248,10 +1252,11 @@ fun EpubReaderScreen(
                                     }
                                 }
 
-                                // Interactive horizontal drag using PixelCopy true-frame snapshot + GPU visual commit sync.
-                                // Supports mid-drag direction reversal across the touch origin seamlessly without flicker!
+                                // Interactive horizontal drag using PixelCopy true-frame snapshot + direct 120Hz finger tracking.
+                                // Supports zero-stutter mid-drag direction reversal across center!
                                 var downX = 0f
                                 var downY = 0f
+                                var dragAnchorX = 0f
                                 var draggingHorizontal = false
                                 var dragCaptureReady = false
                                 var dragUnderlyingSwitched = false
@@ -1287,7 +1292,6 @@ fun EpubReaderScreen(
 
                                     dragForward = nextForward
                                     dragCanMove = canMove
-                                    dragCaptureReady = false
                                     latestDragProgress = 0f
                                     dragSessionId++
                                     val mySession = dragSessionId
@@ -1296,20 +1300,20 @@ fun EpubReaderScreen(
                                     if (!canMove) {
                                         // Reversed onto a boundary (first/last page): keep origin snapshot covering screen
                                         // and silently restore underlying WebView if it had already switched the other way!
+                                        dragCaptureReady = false
                                         turnForward = nextForward
-                                        scope.launch { turnProgressAnim.snapTo(0f) }
+                                        liveDragProgress = 0f
                                         if (dragUnderlyingSwitched) {
                                             dragSwitchJob = scope.launch {
                                                 if (dragLoadedChapter == origCh) {
                                                     evaluateJavascript("window.__sakanaGoToPage($origPg);", null)
-                                                    awaitWebViewVisualCommit(this@apply, timeoutMs = 200L)
                                                 } else {
                                                     val restoreDone = CompletableDeferred<Unit>()
                                                     pendingChapterLoadDeferred = restoreDone
                                                     loadChapterInWebView(origCh, origPg, origFrac)
                                                     dragLoadedChapter = origCh
                                                     withTimeoutOrNull(600L) { restoreDone.await() }
-                                                    awaitWebViewVisualCommit(this@apply, timeoutMs = 200L)
+                                                    awaitWebViewVisualCommit(this@apply, timeoutMs = 180L)
                                                 }
                                                 if (mySession == dragSessionId) {
                                                     dragUnderlyingSwitched = false
@@ -1344,20 +1348,39 @@ fun EpubReaderScreen(
                                     val tgtPg = dragTargetPage
                                     val tgtFrac = dragTargetFraction
 
+                                    val existingSnap = dragOriginSnapshot
+                                    if (existingSnap != null && !existingSnap.isRecycled && tgtCh == dragLoadedChapter) {
+                                        // Mid-drag same-chapter direction reversal: origin snapshot is ALREADY covering the
+                                        // screen and translate3d switches in <1 frame -> flip instantaneously with ZERO stutter!
+                                        turnSnapshot = existingSnap
+                                        turnForward = nextForward
+                                        turnTouchYRatio = touchYRatio
+                                        isTurning = true
+                                        isLiveDraggingTurn = true
+                                        dragUnderlyingSwitched = true
+                                        dragCaptureReady = true
+                                        evaluateJavascript("window.__sakanaGoToPage($tgtPg);", null)
+                                        return
+                                    }
+
+                                    dragCaptureReady = false
+
                                     fun runUnderlyingSwitchWithSnapshot(snap: Bitmap) {
                                         turnSnapshot = snap
                                         turnForward = nextForward
                                         turnTouchYRatio = touchYRatio
+                                        liveDragProgress = 0f
+                                        isLiveDraggingTurn = true
+                                        isTurning = true
                                         dragSwitchJob = scope.launch {
-                                            turnProgressAnim.snapTo(0f)
-                                            isTurning = true
                                             // Ensure snapshot covers 100% of screen before mutating underlying WebView
                                             withFrameNanos { }
                                             if (dragCancelled || mySession != dragSessionId) return@launch
                                             dragUnderlyingSwitched = true
                                             if (tgtCh == dragLoadedChapter) {
                                                 evaluateJavascript("window.__sakanaGoToPage($tgtPg);", null)
-                                                awaitWebViewVisualCommit(this@apply, timeoutMs = 180L)
+                                                // CSS translate3d commits in 1 GPU frame -> snappy ~16ms ready!
+                                                withFrameNanos { }
                                             } else {
                                                 val loadDone = CompletableDeferred<Unit>()
                                                 pendingChapterLoadDeferred = loadDone
@@ -1368,13 +1391,12 @@ fun EpubReaderScreen(
                                             }
                                             if (dragCancelled || mySession != dragSessionId) return@launch
                                             dragCaptureReady = true
-                                            turnProgressAnim.snapTo(latestDragProgress)
+                                            liveDragProgress = latestDragProgress
                                         }
                                     }
 
-                                    val existingSnap = dragOriginSnapshot
                                     if (existingSnap != null && !existingSnap.isRecycled) {
-                                        // Mid-drag reversal: reuse the pristine origin snapshot already covering the screen!
+                                        // Cross-chapter mid-drag reversal: reuse pristine origin snapshot while loading neighbor chapter
                                         runUnderlyingSwitchWithSnapshot(existingSnap)
                                     } else {
                                         captureFullScreenPageTurn { snap ->
@@ -1402,6 +1424,7 @@ fun EpubReaderScreen(
                                             markReaderActive()
                                             downX = ev.x
                                             downY = ev.y
+                                            dragAnchorX = ev.x
                                             draggingHorizontal = false
                                             dragCaptureReady = false
                                             dragUnderlyingSwitched = false
@@ -1412,11 +1435,12 @@ fun EpubReaderScreen(
                                             false
                                         }
                                         MotionEvent.ACTION_MOVE -> {
-                                            val dx = ev.x - downX
+                                            val rawDx = ev.x - downX
                                             val dy = ev.y - downY
                                             val touchYRatio = (ev.y / v.height.coerceAtLeast(1)).coerceIn(0.12f, 0.88f)
-                                            if (!draggingHorizontal && abs(dx) > 20f && abs(dx) > abs(dy) * 1.35f && selectedText == null) {
+                                            if (!draggingHorizontal && abs(rawDx) > 18f && abs(rawDx) > abs(dy) * 1.35f && selectedText == null) {
                                                 draggingHorizontal = true
+                                                dragAnchorX = downX + (if (rawDx < 0f) -14f else 14f)
                                                 val cancelEv = MotionEvent.obtain(ev).apply {
                                                     action = MotionEvent.ACTION_CANCEL
                                                 }
@@ -1435,18 +1459,19 @@ fun EpubReaderScreen(
                                                 dragOriginFraction = scrollFraction
                                                 dragOriginTotalPages = totalPagesInChapter.coerceAtLeast(1)
                                                 dragLoadedChapter = currentChapterIndex
-                                                prepareDragDirection(nextForward = dx < 0f, touchYRatio = touchYRatio)
+                                                prepareDragDirection(nextForward = rawDx < 0f, touchYRatio = touchYRatio)
                                             }
                                             if (draggingHorizontal) {
-                                                // Allow flipping direction smoothly if user crosses back over the origin!
-                                                val flipThresholdPx = 16f
-                                                if (dragForward && dx > flipThresholdPx) {
+                                                val effectiveDx = ev.x - dragAnchorX
+                                                // Tiny 3px hysteresis eliminates center deadzone & stutter while preventing 1px tremor jitter!
+                                                val flipThresholdPx = 3f
+                                                if (dragForward && effectiveDx > flipThresholdPx) {
                                                     prepareDragDirection(nextForward = false, touchYRatio = touchYRatio)
-                                                } else if (!dragForward && dx < -flipThresholdPx) {
+                                                } else if (!dragForward && effectiveDx < -flipThresholdPx) {
                                                     prepareDragDirection(nextForward = true, touchYRatio = touchYRatio)
                                                 }
 
-                                                val signed = if (dragForward) -dx else dx
+                                                val signed = if (dragForward) -effectiveDx else effectiveDx
                                                 val rawProgress = if (dragCanMove) {
                                                     (signed / (v.width * 0.92f)).coerceIn(0f, 0.98f)
                                                 } else {
@@ -1455,7 +1480,8 @@ fun EpubReaderScreen(
                                                 latestDragProgress = rawProgress
                                                 turnTouchYRatio = touchYRatio
                                                 if (dragCaptureReady && dragCanMove) {
-                                                    scope.launch { turnProgressAnim.snapTo(rawProgress) }
+                                                    // Direct main-thread state write (zero coroutine dispatch lag, 1:1 120Hz finger lock!)
+                                                    liveDragProgress = rawProgress
                                                 }
                                                 true
                                             } else {
@@ -1474,21 +1500,24 @@ fun EpubReaderScreen(
                                                 val tgtCh = dragTargetChapter
                                                 val tgtPg = dragTargetPage
                                                 val tgtFrac = dragTargetFraction
-                                                val finalDx = ev.x - downX
+                                                val finalDx = ev.x - dragAnchorX
                                                 val fwd = dragForward
+                                                val releaseP = if (wasReady && wasCanMove) liveDragProgress else latestDragProgress
                                                 draggingHorizontal = false
                                                 dragCaptureReady = false
 
                                                 if (wasReady || isTurning || wasSwitched) {
-                                                    val curP = if (wasReady && wasCanMove) turnProgressAnim.value else latestDragProgress
                                                     val shouldCommit = wasCanMove && if (wasReady) {
-                                                        curP >= 0.16f
+                                                        releaseP >= 0.16f
                                                     } else {
                                                         abs(finalDx) > 45f && ((fwd && finalDx < 0f) || (!fwd && finalDx > 0f))
                                                     }
                                                     isAnimatingTurn = true
                                                     scope.launch {
                                                         try {
+                                                            // Seamless handoff from direct live finger float -> Animatable settle curve
+                                                            turnProgressAnim.snapTo(releaseP)
+                                                            isLiveDraggingTurn = false
                                                             if (shouldCommit) {
                                                                 if (!dragUnderlyingSwitched || dragLoadedChapter != tgtCh ||
                                                                     (tgtCh == origCh && currentPageInChapter != tgtPg)
@@ -1567,6 +1596,8 @@ fun EpubReaderScreen(
                                                         } finally {
                                                             turnLiftJob?.cancel()
                                                             turnLiftAnim.snapTo(0f)
+                                                            isLiveDraggingTurn = false
+                                                            liveDragProgress = 0f
                                                             isTurning = false
                                                             turnSnapshot = null
                                                             dragOriginSnapshot = null
@@ -1582,6 +1613,8 @@ fun EpubReaderScreen(
                                                     dragCancelled = true
                                                     dragSessionId++
                                                     dragOriginSnapshot = null
+                                                    isLiveDraggingTurn = false
+                                                    liveDragProgress = 0f
                                                     turnLiftJob?.cancel()
                                                     scope.launch { turnLiftAnim.snapTo(0f) }
                                                     // Quick flick completed before PixelCopy callback: trigger standard smooth advance
@@ -1682,7 +1715,7 @@ fun EpubReaderScreen(
             PageTurnTransitionOverlay(
                 snapshot = turnSnapshot,
                 mode = settings.pageTurnMode,
-                progress = turnProgressAnim.value,
+                progress = if (isLiveDraggingTurn) liveDragProgress else turnProgressAnim.value,
                 isForward = turnForward,
                 touchYRatio = turnTouchYRatio,
                 paperBackColor = readerBg,

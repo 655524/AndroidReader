@@ -292,9 +292,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
         val moved = current.removeAt(fromIndex)
         current.add(toIndex, moved)
+        commitManualBookOrder(current.map { it.id })
+    }
+
+    fun commitManualBookOrder(orderedVisibleIds: List<String>) {
+        if (orderedVisibleIds.size < 2) return
+        val allCurrent = allBooks.value.sortedWith(
+            compareBy<BookEntity> { it.manualSortOrder }.thenByDescending { it.addedAt }
+        )
+        val byId = allCurrent.associateBy { it.id }
+        val validVisible = orderedVisibleIds.mapNotNull { byId[it] }
+        if (validVisible.size < 2) return
+
+        val visibleIdSet = validVisible.map { it.id }.toSet()
+        val merged = if (visibleIdSet.size == allCurrent.size) {
+            validVisible
+        } else {
+            val iter = validVisible.iterator()
+            allCurrent.map { book ->
+                if (book.id in visibleIdSet && iter.hasNext()) iter.next() else book
+            }
+        }
         viewModelScope.launch {
             prefs.setLibrarySortMode(LibrarySortMode.MANUAL)
-            repo.updateManualOrder(current)
+            repo.updateManualOrder(merged)
         }
     }
 }
