@@ -1,0 +1,513 @@
+package com.sakana.reader.data.repository
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.sakana.reader.data.local.AnnotationEntity
+import com.sakana.reader.data.local.BookCollectionCrossRef
+import com.sakana.reader.data.local.BookEntity
+import com.sakana.reader.data.local.BookmarkEntity
+import com.sakana.reader.data.local.CollectionEntity
+import com.sakana.reader.data.local.DailyReadingEntity
+import com.sakana.reader.data.local.PdfInkStrokeEntity
+import com.sakana.reader.data.local.PreferencesRepository
+import com.sakana.reader.data.local.ReaderDatabase
+import com.sakana.reader.data.model.BookFormat
+import com.sakana.reader.data.model.CustomFontItem
+import com.sakana.reader.data.model.DayStreakStatus
+import com.sakana.reader.data.model.HighlightColor
+import com.sakana.reader.data.model.ReadingGoalSettings
+import com.sakana.reader.data.model.ReadingStatsSummary
+import com.sakana.reader.engine.EpubEngine
+import com.sakana.reader.engine.PdfEngine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.UUID
+
+class BookRepository(
+    private val context: Context,
+    private val db: ReaderDatabase,
+    val prefs: PreferencesRepository,
+) {
+    private val bookDao = db.bookDao()
+    private val collectionDao = db.collectionDao()
+    private val annotationDao = db.annotationDao()
+    private val pdfInkDao = db.pdfInkDao()
+    private val statsDao = db.readingStatsDao()
+
+    private val booksDir = File(context.filesDir, "books").apply { mkdirs() }
+    private val epubCacheDir = File(context.filesDir, "epub_cache").apply { mkdirs() }
+    private val coversDir = File(context.filesDir, "covers").apply { mkdirs() }
+    private val fontsDir = File(context.filesDir, "fonts").apply { mkdirs() }
+
+    val allBooks: Flow<List<BookEntity>> = bookDao.observeAllBooks()
+    val collections: Flow<List<CollectionEntity>> = collectionDao.observeCollections()
+    val collectionCrossRefs: Flow<List<BookCollectionCrossRef>> = collectionDao.observeCrossRefs()
+    val dailyReadings: Flow<List<DailyReadingEntity>> = statsDao.observeAllDailyReading()
+
+    val readingStatsSummary: Flow<ReadingStatsSummary> = combine(
+        dailyReadings,
+        prefs.goalSettings,
+        allBooks,
+    ) { days, goal, books ->
+        computeStatsSummary(days, goal, books)
+    }
+
+    suspend fun ensureSystemCollections() = withContext(Dispatchers.IO) {
+        val systemDefs = listOf(
+            CollectionEntity(id = "sys_want_to_read", name = "想读", isSystem = true, systemKey = "WANT_TO_READ", createdAt = 1L),
+            CollectionEntity(id = "sys_finished", name = "已读完", isSystem = true, systemKey = "FINISHED", createdAt = 2L),
+            CollectionEntity(id = "sys_epub", name = "电子书", isSystem = true, systemKey = "EPUB", createdAt = 3L),
+            CollectionEntity(id = "sys_pdf", name = "PDF", isSystem = true, systemKey = "PDF", createdAt = 4L),
+        )
+        systemDefs.forEach { collectionDao.insertCollection(it) }
+    }
+
+    fun observeBook(bookId: String): Flow<BookEntity?> = bookDao.observeBook(bookId)
+    suspend fun getBook(bookId: String): BookEntity? = bookDao.getBookById(bookId)
+
+    suspend fun importBookFromUri(uri: Uri): Result<BookEntity> = withContext(Dispatchers.IO) {
+        runCatching {
+            val displayName = queryFileName(uri) ?: "未命名书籍"
+            val mimeType = context.contentResolver.getType(uri).orEmpty()
+            val isPdf = displayName.endsWith(".pdf", ignoreCase = true) ||
+                mimeType.equals("application/pdf", ignoreCase = true)
+            val isEpub = displayName.endsWith(".epub", ignoreCase = true) ||
+                mimeType.contains("epub", ignoreCase = true)
+
+            require(isPdf || isEpub) { "仅支持导入 EPUB 和 PDF 格式文件" }
+
+            val bookId = UUID.randomUUID().toString()
+            val ext = if (isPdf) "pdf" else "epub"
+            val destFile = File(booksDir, "$bookId.$ext")
+
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(destFile).use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: error("无法读取所选文件")
+
+                importLocalBookFile(
+                    localFile = destFile,
+                    bookId = bookId,
+                    originalDisplayName = displayName,
+                    format = if (isPdf) BookFormat.PDF else BookFormat.EPUB,
+                )
+            } catch (t: Throwable) {
+                // Clean up partial files on failed import so no orphan garbage remains on storage
+                runCatching { destFile.delete() }
+                runCatching { File(epubCacheDir, bookId).deleteRecursively() }
+                runCatching { File(coversDir, "$bookId.jpg").delete() }
+                throw t
+            }
+        }
+    }
+
+    suspend fun importBuiltInGuideBook(): Result<BookEntity> = withContext(Dispatchers.IO) {
+        runCatching {
+            val bookId = "guide_builtin_${System.currentTimeMillis()}"
+            val destFile = File(booksDir, "$bookId.epub")
+            EpubEngine.createBuiltInGuideEpub(destFile)
+            importLocalBookFile(
+                localFile = destFile,
+                bookId = bookId,
+                originalDisplayName = "静读之道：离线阅读体验指南.epub",
+                format = BookFormat.EPUB,
+            )
+        }
+    }
+
+    private suspend fun importLocalBookFile(
+        localFile: File,
+        bookId: String,
+        originalDisplayName: String,
+        format: BookFormat,
+    ): BookEntity {
+        val cleanName = originalDisplayName
+            .removeSuffix(".epub").removeSuffix(".EPUB")
+            .removeSuffix(".pdf").removeSuffix(".PDF")
+            .trim()
+            .ifBlank { "未命名书籍" }
+
+        val coverFile = File(coversDir, "$bookId.jpg")
+        val maxOrder = bookDao.getMaxManualOrder()
+
+        val entity = when (format) {
+            BookFormat.EPUB -> {
+                val extractDir = File(epubCacheDir, bookId)
+                val parsed = EpubEngine.extractAndParse(localFile, extractDir, coverFile)
+                BookEntity(
+                    id = bookId,
+                    title = parsed.metadata.title.ifBlank { cleanName },
+                    author = parsed.metadata.author,
+                    format = BookFormat.EPUB.name,
+                    epubLayoutMode = parsed.metadata.layoutMode.name,
+                    filePath = localFile.absolutePath,
+                    extractDirPath = extractDir.absolutePath,
+                    coverPath = parsed.coverPath,
+                    dominantColorArgb = parsed.dominantColorArgb,
+                    seriesName = parsed.metadata.seriesName,
+                    seriesIndex = parsed.metadata.seriesIndex,
+                    totalPages = parsed.metadata.totalEstimatedPages,
+                    manualSortOrder = maxOrder + 1,
+                    fileSizeBytes = localFile.length(),
+                )
+            }
+            BookFormat.PDF -> {
+                val pdfInfo = PdfEngine.inspectAndExtractCover(localFile, coverFile)
+                BookEntity(
+                    id = bookId,
+                    title = cleanName,
+                    author = "PDF 文档",
+                    format = BookFormat.PDF.name,
+                    filePath = localFile.absolutePath,
+                    coverPath = pdfInfo.coverPath,
+                    dominantColorArgb = pdfInfo.dominantColorArgb,
+                    totalPages = pdfInfo.pageCount,
+                    manualSortOrder = maxOrder + 1,
+                    fileSizeBytes = localFile.length(),
+                )
+            }
+        }
+
+        bookDao.insertBook(entity)
+        return entity
+    }
+
+    suspend fun importCustomFont(uri: Uri): Result<CustomFontItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val fileName = queryFileName(uri) ?: "custom_font_${System.currentTimeMillis()}.ttf"
+            val lower = fileName.lowercase()
+            require(lower.endsWith(".ttf") || lower.endsWith(".otf") || lower.endsWith(".woff2")) {
+                "请选择 TTF / OTF / WOFF2 字体文件"
+            }
+            val id = "custom_${UUID.randomUUID().toString().take(8)}"
+            val ext = fileName.substringAfterLast(".", "ttf")
+            val dest = File(fontsDir, "$id.$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(dest).use { output -> input.copyTo(output) }
+            } ?: error("无法读取字体文件")
+
+            val item = CustomFontItem(
+                id = id,
+                name = fileName.substringBeforeLast("."),
+                filePath = dest.absolutePath,
+            )
+            prefs.addCustomFont(item)
+            item
+        }
+    }
+
+    suspend fun deleteCustomFont(font: CustomFontItem) = withContext(Dispatchers.IO) {
+        runCatching { File(font.filePath).delete() }
+        prefs.removeCustomFont(font.id)
+    }
+
+    suspend fun deleteBook(book: BookEntity) = withContext(Dispatchers.IO) {
+        bookDao.deleteBook(book)
+        if (book.extractDirPath.isNotBlank()) {
+            EpubEngine.evictBookCaches(book.extractDirPath)
+        }
+        runCatching { File(book.filePath).delete() }
+        if (book.extractDirPath.isNotBlank()) {
+            runCatching { File(book.extractDirPath).deleteRecursively() }
+        }
+        book.coverPath?.let { runCatching { File(it).delete() } }
+    }
+
+    suspend fun deleteBooks(books: List<BookEntity>) = withContext(Dispatchers.IO) {
+        books.forEach { deleteBook(it) }
+    }
+
+    suspend fun updateReadingProgress(
+        bookId: String,
+        chapterIndex: Int,
+        pageIndex: Int,
+        scrollFraction: Float,
+        progressPercent: Int,
+    ) = withContext(Dispatchers.IO) {
+        val clamped = progressPercent.coerceIn(0, 100)
+        bookDao.updateReadingProgress(
+            bookId = bookId,
+            chapterIndex = chapterIndex,
+            pageIndex = pageIndex,
+            scrollFraction = scrollFraction,
+            progressPercent = clamped,
+            timestamp = System.currentTimeMillis(),
+        )
+        if (clamped >= 99) {
+            val current = bookDao.getBookById(bookId)
+            if (current != null && !current.isFinished) {
+                bookDao.updateFinishedState(
+                    bookId = bookId,
+                    isFinished = true,
+                    finishedYear = LocalDate.now().year,
+                    finishedAt = System.currentTimeMillis(),
+                )
+            }
+        }
+    }
+
+    suspend fun setBookFinished(bookId: String, finished: Boolean) = withContext(Dispatchers.IO) {
+        bookDao.updateFinishedState(
+            bookId = bookId,
+            isFinished = finished,
+            finishedYear = if (finished) LocalDate.now().year else null,
+            finishedAt = if (finished) System.currentTimeMillis() else null,
+        )
+    }
+
+    suspend fun setBookWantToRead(bookId: String, wantToRead: Boolean) = withContext(Dispatchers.IO) {
+        bookDao.updateWantToRead(bookId, wantToRead)
+    }
+
+    suspend fun updateBookMetadata(bookId: String, title: String, author: String) = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) return@withContext
+        val cleanAuthor = author.trim().ifBlank { "未知作者" }
+        bookDao.updateBookMetadata(bookId, cleanTitle, cleanAuthor)
+    }
+
+    suspend fun updateManualOrder(orderedBooks: List<BookEntity>) = withContext(Dispatchers.IO) {
+        val updated = orderedBooks.mapIndexed { idx, book -> book.copy(manualSortOrder = idx) }
+        bookDao.updateBooks(updated)
+    }
+
+    suspend fun createCollection(name: String) = withContext(Dispatchers.IO) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return@withContext
+        collectionDao.insertCollection(
+            CollectionEntity(
+                id = "col_${UUID.randomUUID()}",
+                name = trimmed,
+                isSystem = false,
+            )
+        )
+    }
+
+    suspend fun renameCollection(collection: CollectionEntity, newName: String) = withContext(Dispatchers.IO) {
+        val trimmed = newName.trim()
+        if (collection.isSystem || trimmed.isBlank()) return@withContext
+        collectionDao.updateCollection(collection.copy(name = trimmed))
+    }
+
+    suspend fun deleteCollection(collectionId: String) = withContext(Dispatchers.IO) {
+        collectionDao.deleteCustomCollection(collectionId)
+    }
+
+    suspend fun toggleBookInCollection(bookId: String, collectionId: String, add: Boolean) = withContext(Dispatchers.IO) {
+        val ref = BookCollectionCrossRef(bookId, collectionId)
+        if (add) collectionDao.addBookToCollection(ref) else collectionDao.removeBookFromCollection(ref)
+    }
+
+    // Annotations & Bookmarks
+    fun observeAnnotations(bookId: String): Flow<List<AnnotationEntity>> =
+        annotationDao.observeAnnotationsForBook(bookId)
+
+    fun observeBookmarks(bookId: String): Flow<List<BookmarkEntity>> =
+        annotationDao.observeBookmarksForBook(bookId)
+
+    suspend fun saveAnnotation(annotation: AnnotationEntity) = withContext(Dispatchers.IO) {
+        annotationDao.upsertAnnotation(annotation)
+    }
+
+    suspend fun deleteAnnotation(id: String) = withContext(Dispatchers.IO) {
+        annotationDao.deleteAnnotation(id)
+    }
+
+    suspend fun insertBookmark(bookmark: BookmarkEntity) = withContext(Dispatchers.IO) {
+        annotationDao.insertBookmark(bookmark)
+    }
+
+    suspend fun deleteBookmark(id: String) = withContext(Dispatchers.IO) {
+        annotationDao.deleteBookmark(id)
+    }
+
+    suspend fun deleteBookmarkAt(bookId: String, chapterIndex: Int, pageIndex: Int) = withContext(Dispatchers.IO) {
+        annotationDao.deleteBookmarkAtLocation(bookId, chapterIndex, pageIndex)
+    }
+
+    // PDF Ink
+    fun observePdfStrokes(bookId: String): Flow<List<PdfInkStrokeEntity>> =
+        pdfInkDao.observeStrokesForBook(bookId)
+
+    suspend fun getPdfStrokesOnce(bookId: String): List<PdfInkStrokeEntity> =
+        withContext(Dispatchers.IO) { pdfInkDao.getStrokesForBookOnce(bookId) }
+
+    suspend fun getAnnotationsOnce(bookId: String): List<AnnotationEntity> =
+        withContext(Dispatchers.IO) { annotationDao.getAnnotationsForBookOnce(bookId) }
+
+    suspend fun addPdfStroke(stroke: PdfInkStrokeEntity) = withContext(Dispatchers.IO) {
+        pdfInkDao.insertStroke(stroke)
+    }
+
+    suspend fun deletePdfStroke(id: String) = withContext(Dispatchers.IO) {
+        pdfInkDao.deleteStroke(id)
+    }
+
+    suspend fun clearPdfStrokesOnPage(bookId: String, pageIndex: Int) = withContext(Dispatchers.IO) {
+        pdfInkDao.clearStrokesOnPage(bookId, pageIndex)
+    }
+
+    suspend fun formatAnnotationsAsMarkdown(book: BookEntity): String = withContext(Dispatchers.IO) {
+        val anns = annotationDao.getAnnotationsForBookOnce(book.id)
+        buildString {
+            appendLine("# ${book.title}")
+            appendLine("作者：${book.author}")
+            appendLine()
+            if (anns.isEmpty()) {
+                appendLine("暂无批注与高亮。")
+            } else {
+                anns.groupBy { it.chapterTitle.ifBlank { "第 ${it.pageIndex + 1} 页" } }.forEach { (section, list) ->
+                    appendLine("## $section")
+                    appendLine()
+                    list.forEach { a ->
+                        val colorLabel = runCatching { HighlightColor.valueOf(a.colorName).displayName }.getOrDefault("高亮")
+                        appendLine("> ${a.selectedText}")
+                        appendLine("- 标记：$colorLabel")
+                        if (a.noteText.isNotBlank()) {
+                            appendLine("- 笔记：${a.noteText}")
+                        }
+                        appendLine()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Records active reading seconds and returns true if the user JUST crossed today's daily goal.
+     */
+    suspend fun recordReadingSeconds(deltaSeconds: Int): Boolean = withContext(Dispatchers.IO) {
+        if (deltaSeconds <= 0) return@withContext false
+        val todayKey = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val goalMinutes = prefs.goalSettings.first().dailyGoalMinutes
+        val goalSeconds = goalMinutes * 60
+
+        val existing = statsDao.getDay(todayKey)
+        val prevSeconds = existing?.secondsRead ?: 0
+        val wasMet = existing?.goalMet == true
+        val nextSeconds = prevSeconds + deltaSeconds
+        val nowMet = nextSeconds >= goalSeconds
+
+        statsDao.upsertDay(
+            DailyReadingEntity(
+                dateKey = todayKey,
+                secondsRead = nextSeconds,
+                goalMinutesAtDay = goalMinutes,
+                goalMet = nowMet,
+            )
+        )
+        !wasMet && nowMet
+    }
+
+    suspend fun resetTodayReadingTime() = withContext(Dispatchers.IO) {
+        val todayKey = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val goalMinutes = prefs.goalSettings.first().dailyGoalMinutes
+        statsDao.upsertDay(
+            DailyReadingEntity(
+                dateKey = todayKey,
+                secondsRead = 0,
+                goalMinutesAtDay = goalMinutes,
+                goalMet = false,
+            )
+        )
+    }
+
+    private fun computeStatsSummary(
+        days: List<DailyReadingEntity>,
+        goal: ReadingGoalSettings,
+        books: List<BookEntity>,
+    ): ReadingStatsSummary {
+        val fmt = DateTimeFormatter.ISO_LOCAL_DATE
+        val today = LocalDate.now()
+        val todayKey = today.format(fmt)
+        val dayMap = days.associateBy { it.dateKey }
+        val goalSeconds = goal.dailyGoalMinutes * 60
+
+        val todaySeconds = dayMap[todayKey]?.secondsRead ?: 0
+
+        // Sunday .. Saturday for current week (matches Screenshot 1: 周日 周一 周二 周三 周四 周五 周六)
+        val sunday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+        val labels = listOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")
+        val weekDays = (0..6).map { offset ->
+            val date = sunday.plusDays(offset.toLong())
+            val key = date.format(fmt)
+            val entry = dayMap[key]
+            val secs = entry?.secondsRead ?: 0
+            val met = if (key == todayKey) {
+                secs >= goalSeconds
+            } else {
+                entry?.goalMet == true || secs >= (entry?.goalMinutesAtDay ?: goal.dailyGoalMinutes) * 60
+            }
+            DayStreakStatus(
+                dateKey = key,
+                dayLabel = labels[offset],
+                isToday = date == today,
+                isFuture = date.isAfter(today),
+                goalMet = met,
+                secondsRead = secs,
+            )
+        }
+
+        // Compute current & longest streaks
+        val metDates = days
+            .filter { d ->
+                if (d.dateKey == todayKey) d.secondsRead >= goalSeconds
+                else d.goalMet || d.secondsRead >= d.goalMinutesAtDay * 60
+            }
+            .mapNotNull { runCatching { LocalDate.parse(it.dateKey, fmt) }.getOrNull() }
+            .toSortedSet()
+
+        var currentStreak = 0
+        var cursor = if (metDates.contains(today)) today else today.minusDays(1)
+        while (metDates.contains(cursor)) {
+            currentStreak++
+            cursor = cursor.minusDays(1)
+        }
+
+        var longestStreak = 0
+        var run = 0
+        var prevDate: LocalDate? = null
+        for (d in metDates) {
+            if (prevDate != null && prevDate.plusDays(1) == d) {
+                run++
+            } else {
+                run = 1
+            }
+            if (run > longestStreak) longestStreak = run
+            prevDate = d
+        }
+
+        val currentYear = today.year
+        val finishedThisYear = books.count { it.isFinished && (it.finishedYear == currentYear || it.finishedYear == null) }
+
+        return ReadingStatsSummary(
+            todaySeconds = todaySeconds,
+            dailyGoalMinutes = goal.dailyGoalMinutes,
+            currentStreakDays = currentStreak,
+            longestStreakDays = longestStreak,
+            weekDays = weekDays,
+            yearlyBookGoal = goal.yearlyBookGoal,
+            finishedBooksThisYearCount = finishedThisYear,
+        )
+    }
+
+    private fun queryFileName(uri: Uri): String? {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast("/")
+    }
+}

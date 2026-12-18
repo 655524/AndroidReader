@@ -1,0 +1,300 @@
+package com.sakana.reader.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.sakana.reader.ReaderApplication
+import com.sakana.reader.data.local.BookCollectionCrossRef
+import com.sakana.reader.data.local.BookEntity
+import com.sakana.reader.data.local.CollectionEntity
+import com.sakana.reader.data.model.AppearanceMode
+import com.sakana.reader.data.model.BookFormat
+import com.sakana.reader.data.model.CustomFontItem
+import com.sakana.reader.data.model.LibraryFilter
+import com.sakana.reader.data.model.LibrarySortMode
+import com.sakana.reader.data.model.LibraryViewMode
+import com.sakana.reader.data.model.ReaderSettings
+import com.sakana.reader.data.model.ReadingStatsSummary
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as ReaderApplication
+    val repo = app.bookRepository
+    val prefs = app.preferencesRepository
+
+    init {
+        viewModelScope.launch {
+            runCatching { prefs.migrateDefaultPageTurnIfNeeded() }
+        }
+    }
+
+    val allBooks: StateFlow<List<BookEntity>> = repo.allBooks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val collections: StateFlow<List<CollectionEntity>> = repo.collections
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val collectionCrossRefs: StateFlow<List<BookCollectionCrossRef>> = repo.collectionCrossRefs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val statsSummary: StateFlow<ReadingStatsSummary> = repo.readingStatsSummary
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ReadingStatsSummary())
+
+    val readerSettings: StateFlow<ReaderSettings> = prefs.readerSettings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ReaderSettings())
+
+    val libraryViewMode: StateFlow<LibraryViewMode> = prefs.libraryViewMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibraryViewMode.LIST)
+
+    val librarySortMode: StateFlow<LibrarySortMode> = prefs.librarySortMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibrarySortMode.MANUAL)
+
+    val groupSeries: StateFlow<Boolean> = prefs.groupSeriesInLibrary
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val appThemeMode: StateFlow<AppearanceMode> = prefs.appThemeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppearanceMode.SYSTEM)
+
+    val customFonts: StateFlow<List<CustomFontItem>> = prefs.customFonts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _selectedFilter = MutableStateFlow(LibraryFilter.ALL)
+    val selectedFilter: StateFlow<LibraryFilter> = _selectedFilter.asStateFlow()
+
+    private val _selectedCollectionId = MutableStateFlow<String?>(null)
+    val selectedCollectionId: StateFlow<String?> = _selectedCollectionId.asStateFlow()
+
+    private val _isImporting = MutableStateFlow(false)
+    val isImporting: StateFlow<Boolean> = _isImporting.asStateFlow()
+
+    private val _toastMessage = MutableStateFlow<String?>(null)
+    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    val filteredSortedBooks: StateFlow<List<BookEntity>> = combine(
+        allBooks,
+        collectionCrossRefs,
+        selectedFilter,
+        selectedCollectionId,
+        librarySortMode,
+    ) { books, refs, filter, colId, sortMode ->
+        val colFiltered = if (colId == null) {
+            books
+        } else {
+            when (colId) {
+                "sys_want_to_read" -> books.filter { it.isWantToRead }
+                "sys_finished" -> books.filter { it.isFinished }
+                "sys_epub" -> books.filter { it.format == BookFormat.EPUB.name }
+                "sys_pdf" -> books.filter { it.format == BookFormat.PDF.name }
+                else -> {
+                    val bookIds = refs.filter { it.collectionId == colId }.map { it.bookId }.toSet()
+                    books.filter { it.id in bookIds }
+                }
+            }
+        }
+
+        val typeFiltered = when (filter) {
+            LibraryFilter.ALL -> colFiltered
+            LibraryFilter.EPUB -> colFiltered.filter { it.format == BookFormat.EPUB.name }
+            LibraryFilter.PDF -> colFiltered.filter { it.format == BookFormat.PDF.name }
+            LibraryFilter.FINISHED -> colFiltered.filter { it.isFinished }
+            LibraryFilter.DOWNLOADED -> colFiltered // All books are offline local files
+        }
+
+        when (sortMode) {
+            LibrarySortMode.RECENT -> typeFiltered.sortedByDescending { maxOf(it.lastOpenedAt, it.addedAt) }
+            LibrarySortMode.TITLE -> typeFiltered.sortedBy { it.title.lowercase() }
+            LibrarySortMode.AUTHOR -> typeFiltered.sortedBy { it.author.lowercase() }
+            LibrarySortMode.MANUAL -> typeFiltered.sortedWith(
+                compareBy<BookEntity> { it.manualSortOrder }.thenByDescending { it.addedAt }
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun clearToast() {
+        _toastMessage.value = null
+    }
+
+    fun showToast(msg: String) {
+        _toastMessage.value = msg
+    }
+
+    fun setLibraryFilter(filter: LibraryFilter) {
+        _selectedFilter.value = filter
+    }
+
+    fun selectCollection(collectionId: String?) {
+        _selectedCollectionId.value = collectionId
+    }
+
+    fun setViewMode(mode: LibraryViewMode) {
+        viewModelScope.launch { prefs.setLibraryViewMode(mode) }
+    }
+
+    fun setSortMode(mode: LibrarySortMode) {
+        viewModelScope.launch { prefs.setLibrarySortMode(mode) }
+    }
+
+    fun setGroupSeries(enabled: Boolean) {
+        viewModelScope.launch { prefs.setGroupSeriesInLibrary(enabled) }
+    }
+
+    fun setAppThemeMode(mode: AppearanceMode) {
+        viewModelScope.launch { prefs.setAppThemeMode(mode) }
+    }
+
+    fun setDailyGoalMinutes(minutes: Int) {
+        viewModelScope.launch { prefs.setDailyGoalMinutes(minutes) }
+    }
+
+    fun resetTodayReadingTime() {
+        viewModelScope.launch {
+            repo.resetTodayReadingTime()
+            _toastMessage.value = "已重置今日阅读计时"
+        }
+    }
+
+    fun setYearlyBookGoal(count: Int) {
+        viewModelScope.launch { prefs.setYearlyBookGoal(count) }
+    }
+
+    fun importBooks(uris: List<Uri>, onImportedFirst: ((BookEntity) -> Unit)? = null) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            _isImporting.value = true
+            var successCount = 0
+            var firstBook: BookEntity? = null
+            var lastError: String? = null
+            for (uri in uris) {
+                val res = repo.importBookFromUri(uri)
+                res.onSuccess { book ->
+                    successCount++
+                    if (firstBook == null) firstBook = book
+                }.onFailure { e ->
+                    lastError = e.message
+                }
+            }
+            _isImporting.value = false
+            if (successCount > 0) {
+                _toastMessage.value = if (successCount == 1) {
+                    "已导入《${firstBook?.title}》"
+                } else {
+                    "已成功导入 $successCount 本图书"
+                }
+                firstBook?.let { onImportedFirst?.invoke(it) }
+            } else {
+                _toastMessage.value = lastError ?: "导入失败，请确认文件为 EPUB 或 PDF 格式"
+            }
+        }
+    }
+
+    fun importGuideSampleBook() {
+        viewModelScope.launch {
+            _isImporting.value = true
+            repo.importBuiltInGuideBook()
+                .onSuccess { _toastMessage.value = "已添加《${it.title}》" }
+                .onFailure { _toastMessage.value = "创建指南失败：${it.message}" }
+            _isImporting.value = false
+        }
+    }
+
+    fun importCustomFont(uri: Uri) {
+        viewModelScope.launch {
+            repo.importCustomFont(uri)
+                .onSuccess { _toastMessage.value = "已导入字体「${it.name}」" }
+                .onFailure { _toastMessage.value = it.message ?: "导入字体失败" }
+        }
+    }
+
+    fun deleteCustomFont(font: CustomFontItem) {
+        viewModelScope.launch {
+            repo.deleteCustomFont(font)
+            _toastMessage.value = "已移除字体「${font.name}」"
+        }
+    }
+
+    fun toggleWantToRead(book: BookEntity) {
+        viewModelScope.launch {
+            val next = !book.isWantToRead
+            repo.setBookWantToRead(book.id, next)
+            _toastMessage.value = if (next) "已加入「想读」" else "已移出「想读」"
+        }
+    }
+
+    fun toggleFinished(book: BookEntity) {
+        viewModelScope.launch {
+            val next = !book.isFinished
+            repo.setBookFinished(book.id, next)
+            _toastMessage.value = if (next) "已标记为「已读完」" else "已取消已读完标记"
+        }
+    }
+
+    fun updateBookMetadata(bookId: String, title: String, author: String) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) return
+        viewModelScope.launch {
+            repo.updateBookMetadata(bookId, cleanTitle, author)
+            _toastMessage.value = "已更新书名与作者"
+        }
+    }
+
+    fun deleteBook(book: BookEntity) {
+        viewModelScope.launch {
+            repo.deleteBook(book)
+            _toastMessage.value = "已删除《${book.title}》"
+        }
+    }
+
+    fun deleteBooks(books: List<BookEntity>) {
+        viewModelScope.launch {
+            repo.deleteBooks(books)
+            _toastMessage.value = "已删除 ${books.size} 本图书"
+        }
+    }
+
+    fun createCollection(name: String) {
+        viewModelScope.launch {
+            repo.createCollection(name)
+            _toastMessage.value = "已创建合集「$name」"
+        }
+    }
+
+    fun renameCollection(collection: CollectionEntity, newName: String) {
+        viewModelScope.launch {
+            repo.renameCollection(collection, newName)
+        }
+    }
+
+    fun deleteCollection(collectionId: String) {
+        viewModelScope.launch {
+            if (_selectedCollectionId.value == collectionId) {
+                _selectedCollectionId.value = null
+            }
+            repo.deleteCollection(collectionId)
+            _toastMessage.value = "已删除合集"
+        }
+    }
+
+    fun toggleBookInCollection(bookId: String, collectionId: String, add: Boolean) {
+        viewModelScope.launch {
+            repo.toggleBookInCollection(bookId, collectionId, add)
+        }
+    }
+
+    fun reorderManualBooks(fromIndex: Int, toIndex: Int) {
+        val current = filteredSortedBooks.value.toMutableList()
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
+        val moved = current.removeAt(fromIndex)
+        current.add(toIndex, moved)
+        viewModelScope.launch {
+            prefs.setLibrarySortMode(LibrarySortMode.MANUAL)
+            repo.updateManualOrder(current)
+        }
+    }
+}

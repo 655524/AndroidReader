@@ -1,0 +1,2913 @@
+package com.sakana.reader.ui.reader
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.BrightnessLow
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.FormatUnderlined
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.sakana.reader.ui.components.AppleSlimSlider
+import com.sakana.reader.ui.components.LiquidGlassBottomSheet
+import com.sakana.reader.ui.components.LiquidGlassMorphCard
+import com.sakana.reader.ui.components.LiquidGlassSegmentedControl
+import com.sakana.reader.ui.components.rememberApplePressScale
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import com.sakana.reader.data.local.AnnotationEntity
+import com.sakana.reader.data.local.BookmarkEntity
+import com.sakana.reader.data.model.AppearanceMode
+import com.sakana.reader.data.model.BookSearchMatch
+import com.sakana.reader.data.model.BuiltInFonts
+import com.sakana.reader.data.model.CustomFontItem
+import com.sakana.reader.data.model.EpubChapterInfo
+import com.sakana.reader.data.model.EpubTocEntry
+import com.sakana.reader.data.model.HighlightColor
+import com.sakana.reader.data.model.PageTurnMode
+import com.sakana.reader.data.model.ReaderPresetTheme
+import com.sakana.reader.data.model.ReaderSettings
+import com.sakana.reader.ui.components.LiquidGlassSurface
+import com.sakana.reader.ui.theme.ReaderTheme
+import com.kyant.backdrop.Backdrop
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Floating Liquid Glass selection annotation toolbar:
+ * 5 highlight colors + red underline + search in book + add note + copy + share.
+ */
+@Composable
+fun SelectionAnnotationGlassBar(
+    backdrop: Backdrop?,
+    onHighlight: (HighlightColor) -> Unit,
+    onSearchInBook: () -> Unit,
+    onAddNote: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ReaderTheme.colors
+    LiquidGlassSurface(
+        backdrop = backdrop,
+        shape = RoundedCornerShape(24.dp),
+        blurRadius = 3.5.dp,
+        refractionHeight = 16.dp,
+        refractionAmount = 30.dp,
+        chromaticAberration = true,
+        crystalClear = true,
+        elevation = 18.dp,
+        modifier = modifier.padding(horizontal = 16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Row 1: 5 highlight color dots + red underline + dismiss
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HighlightColor.entries.forEach { hc ->
+                    if (hc.isUnderline) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(colors.elevatedSurface)
+                                .clickable { onHighlight(hc) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.FormatUnderlined,
+                                contentDescription = hc.displayName,
+                                tint = hc.composeColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(hc.composeColor)
+                                .border(1.5.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+                                .clickable { onHighlight(hc) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(2.dp))
+                IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Rounded.Close, "关闭", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
+                }
+            }
+
+            HorizontalDivider(color = colors.divider.copy(alpha = 0.6f), thickness = 0.5.dp)
+
+            // Row 2: Search in book, Note, Copy, Share
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MiniGlassAction(Icons.Rounded.Search, "查询", onSearchInBook)
+                MiniGlassAction(Icons.Rounded.EditNote, "笔记", onAddNote)
+                MiniGlassAction(Icons.Rounded.ContentCopy, "复制", onCopy)
+                MiniGlassAction(Icons.Rounded.Share, "分享", onShare)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniGlassAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 5.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = label, tint = colors.labelPrimary, modifier = Modifier.size(15.dp))
+        Spacer(modifier = Modifier.width(3.dp))
+        Text(label, color = colors.labelPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/**
+ * 4-stage continuous Liquid Glass morph state for the bottom-right EPUB reader floating button:
+ * BUTTON (50dp glass orb) <-> QUICK_MENU (popover) <-> THEME_SETTINGS (Apple Books card) <-> CUSTOMIZE (fine typography).
+ */
+enum class ReaderMenuStage {
+    BUTTON,
+    QUICK_MENU,
+    THEME_SETTINGS,
+    CUSTOMIZE,
+}
+
+/**
+ * 1:1 iOS 26 Apple Books Liquid Glass 120 FPS GPU morphing control:
+ * Uses fixed-size AGSL [LiquidGlassMorphCard] layers driven strictly via GPU `layerBlock`
+ * (zero per-frame recomposition, zero relayout, zero RenderEffect/Highlight/InnerShadow rebuild!)
+ * across:
+ *   50dp bottom-right orb <-> Quick Action popover <-> "主题与设置" card <-> "自定义" view!
+ */
+@Composable
+fun ReaderMorphGlassControl(
+    stage: ReaderMenuStage,
+    backdrop: Backdrop?,
+    settings: ReaderSettings,
+    resolvedDark: Boolean,
+    customFonts: List<CustomFontItem>,
+    onChangeStage: (ReaderMenuStage) -> Unit,
+    onToggleLineGuide: () -> Unit,
+    onShareBook: () -> Unit,
+    onOpenToc: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onApplyPreset: (ReaderPresetTheme) -> Unit,
+    onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
+    onImportFont: () -> Unit,
+    onShowMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ReaderTheme.colors
+    val haptic = LocalHapticFeedback.current
+    var inlineSubPanel by remember { mutableIntStateOf(0) } // 0 = none, 1 = page turn, 2 = appearance
+    LaunchedEffect(stage) {
+        if (stage != ReaderMenuStage.THEME_SETTINGS) {
+            inlineSubPanel = 0
+        }
+    }
+
+    val isThemeFamily = stage == ReaderMenuStage.THEME_SETTINGS || stage == ReaderMenuStage.CUSTOMIZE
+    var lastThemeStage by remember { mutableStateOf(ReaderMenuStage.THEME_SETTINGS) }
+    if (isThemeFamily) {
+        lastThemeStage = stage
+    }
+
+    val orbAnim = remember { Animatable(if (stage == ReaderMenuStage.BUTTON) 0f else 1f) }
+    val quickAnim = remember { Animatable(if (stage == ReaderMenuStage.QUICK_MENU) 1f else 0f) }
+    val themeAnim = remember { Animatable(if (isThemeFamily) 1f else 0f) }
+
+    var mountQuick by remember { mutableStateOf(stage == ReaderMenuStage.QUICK_MENU) }
+    var mountTheme by remember { mutableStateOf(isThemeFamily) }
+    var quickClosingToTheme by remember { mutableStateOf(false) }
+    var themeMorphFromQuick by remember { mutableStateOf(true) }
+    var prevStage by remember { mutableStateOf(stage) }
+
+    if (stage == ReaderMenuStage.QUICK_MENU && !mountQuick) {
+        mountQuick = true
+    }
+    if (isThemeFamily && !mountTheme) {
+        mountTheme = true
+    }
+
+    val latestStage = rememberUpdatedState(stage)
+    val latestQuickClosingToTheme = rememberUpdatedState(quickClosingToTheme)
+    val latestThemeMorphFromQuick = rememberUpdatedState(themeMorphFromQuick)
+
+    LaunchedEffect(stage) {
+        val from = prevStage
+        prevStage = stage
+        when (stage) {
+            ReaderMenuStage.BUTTON -> {
+                quickClosingToTheme = false
+                themeMorphFromQuick = false
+                launch {
+                    orbAnim.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.88f,
+                            stiffness = 680f,
+                            visibilityThreshold = 0.002f,
+                        )
+                    )
+                }
+                if (mountQuick) {
+                    launch {
+                        quickAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.88f,
+                                stiffness = 680f,
+                                visibilityThreshold = 0.002f,
+                            )
+                        )
+                        if (latestStage.value != ReaderMenuStage.QUICK_MENU) {
+                            mountQuick = false
+                        }
+                    }
+                }
+                if (mountTheme) {
+                    launch {
+                        themeAnim.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.86f,
+                                stiffness = 640f,
+                                visibilityThreshold = 0.002f,
+                            )
+                        )
+                        if (latestStage.value != ReaderMenuStage.THEME_SETTINGS &&
+                            latestStage.value != ReaderMenuStage.CUSTOMIZE
+                        ) {
+                            mountTheme = false
+                            lastThemeStage = ReaderMenuStage.THEME_SETTINGS
+                        }
+                    }
+                }
+            }
+
+            ReaderMenuStage.QUICK_MENU -> {
+                mountQuick = true
+                quickClosingToTheme = false
+                launch {
+                    orbAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.72f,
+                            stiffness = 490f,
+                            visibilityThreshold = 0.001f,
+                        )
+                    )
+                }
+                launch {
+                    quickAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.72f,
+                            stiffness = 490f,
+                            visibilityThreshold = 0.001f,
+                        )
+                    )
+                }
+                if (mountTheme) {
+                    themeMorphFromQuick = true
+                    launch {
+                        themeAnim.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
+                        if (latestStage.value == ReaderMenuStage.QUICK_MENU) {
+                            mountTheme = false
+                        }
+                    }
+                }
+            }
+
+            ReaderMenuStage.THEME_SETTINGS, ReaderMenuStage.CUSTOMIZE -> {
+                val cameFromQuick = from == ReaderMenuStage.QUICK_MENU
+                mountTheme = true
+                if (from == ReaderMenuStage.BUTTON || cameFromQuick) {
+                    themeMorphFromQuick = cameFromQuick
+                }
+                launch {
+                    if (orbAnim.value < 0.99f) {
+                        orbAnim.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 490f))
+                    }
+                }
+                if (mountQuick) {
+                    quickClosingToTheme = true
+                    launch {
+                        quickAnim.animateTo(0f, tween(110, easing = FastOutSlowInEasing))
+                        if (latestStage.value != ReaderMenuStage.QUICK_MENU) {
+                            mountQuick = false
+                            quickClosingToTheme = false
+                        }
+                    }
+                }
+                launch {
+                    themeAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.74f,
+                            stiffness = 470f,
+                            visibilityThreshold = 0.001f,
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    val buttonInteraction = remember { MutableInteractionSource() }
+    val buttonPressScale = rememberApplePressScale(buttonInteraction, pressedScale = 0.90f)
+    val latestPressScale = rememberUpdatedState(buttonPressScale)
+
+    val isCustomizedFromPreset = remember(settings) {
+        settings.fontFamilyId != settings.presetTheme.defaultFontId ||
+            settings.boldText != settings.presetTheme.defaultBold ||
+            kotlin.math.abs(settings.lineHeight - settings.presetTheme.defaultLineHeight) > 0.03f ||
+            kotlin.math.abs(settings.fontSizeSp - 18f) > 0.5f
+    }
+
+    val quickShape = remember { RoundedCornerShape(28.dp) }
+    val themeShape = remember { RoundedCornerShape(34.dp) }
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.BottomEnd
+    ) {
+        val fullCardWidth = (maxWidth - 24.dp).coerceAtLeast(280.dp)
+        val quickMenuWidth = 252.dp
+        val quickMenuHeight = 244.dp
+        val buttonSize = 50.dp
+
+        // Height animates ONLY when toggling inline sub-panel or Customize inside the stationary card!
+        val desiredThemeHeight = when {
+            lastThemeStage == ReaderMenuStage.CUSTOMIZE -> 504.dp
+            inlineSubPanel != 0 -> 496.dp
+            else -> 434.dp
+        }
+        val themeCardHeight by animateDpAsState(
+            targetValue = desiredThemeHeight,
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+            label = "theme_card_height"
+        )
+
+        // Exact pivot aligning Quick Menu's bottom-right directly onto the 50dp orb center!
+        val quickPivot = remember {
+            // Orb center from bottom-right: end = 20 + 25 = 45dp, bottom = 14 + 25 = 39dp
+            // Quick menu placed at end = 16dp, bottom = 14dp -> orb center inside Quick Menu is (252 - 29, 244 - 25)
+            TransformOrigin(
+                pivotFractionX = ((252f - 29f) / 252f).coerceIn(0.08f, 0.94f),
+                pivotFractionY = ((244f - 25f) / 244f).coerceIn(0.08f, 0.94f),
+            )
+        }
+        val quickStartScale = remember {
+            min(buttonSize.value / quickMenuWidth.value, buttonSize.value / quickMenuHeight.value)
+                .coerceIn(0.18f, 0.24f)
+        }
+
+        // Layer 1: Fixed-size 50dp Bottom-Right Circular Liquid Glass Orb (GPU-only dissolve!)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 14.dp)
+        ) {
+            LiquidGlassMorphCard(
+                backdrop = backdrop,
+                shape = CircleShape,
+                blurRadius = 2.8.dp,
+                refractionHeight = 15.dp,
+                refractionAmount = 28.dp,
+                darkSurfaceAlpha = 0.20f,
+                lightSurfaceAlpha = 0.22f,
+                contentAlignment = Alignment.Center,
+                layerBlock = {
+                    val p = orbAnim.value.coerceAtLeast(0f)
+                    val dissolve = (p / 0.26f).coerceIn(0f, 1f)
+                    val s = (if (p < 0.02f) latestPressScale.value else 1f) * (1f + 0.22f * dissolve)
+                    scaleX = s
+                    scaleY = s
+                    alpha = 1f - dissolve
+                },
+                modifier = Modifier
+                    .size(buttonSize)
+                    .clickable(
+                        enabled = stage == ReaderMenuStage.BUTTON,
+                        interactionSource = buttonInteraction,
+                        indication = null
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onChangeStage(ReaderMenuStage.QUICK_MENU)
+                    }
+            ) {
+                AppleBooksMenuOrbGlyph(
+                    color = colors.labelPrimary,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+
+        // Layer 2: Fixed-size Quick Action Popover (Video 00:01–00:04) blooming straight out of orb at 120 FPS!
+        if (mountQuick) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 14.dp)
+            ) {
+                LiquidGlassMorphCard(
+                    backdrop = backdrop,
+                    shape = quickShape,
+                    blurRadius = 13.dp,
+                    refractionHeight = 20.dp,
+                    refractionAmount = 36.dp,
+                    darkSurfaceAlpha = 0.78f,
+                    lightSurfaceAlpha = 0.80f,
+                    layerBlock = {
+                        val p = quickAnim.value.coerceAtLeast(0f)
+                        val clamped = p.coerceIn(0f, 1f)
+                        if (latestQuickClosingToTheme.value) {
+                            // Morphing seamlessly outward into the larger Theme & Settings card!
+                            val stretch = 1f + (1f - clamped) * 0.14f
+                            transformOrigin = TransformOrigin(0.92f, 0.94f)
+                            scaleX = stretch
+                            scaleY = 1f + (1f - clamped) * 0.08f
+                            alpha = clamped
+                        } else {
+                            val fluidPulse = sin(clamped * PI).toFloat() * 0.032f
+                            val sX = (quickStartScale + (1f - quickStartScale) * p * (1f + fluidPulse)).coerceAtLeast(0.12f)
+                            val sY = (quickStartScale + (1f - quickStartScale) * p * (1f - fluidPulse * 0.35f)).coerceAtLeast(0.12f)
+                            transformOrigin = quickPivot
+                            scaleX = sX
+                            scaleY = sY
+                            alpha = if (latestStage.value == ReaderMenuStage.QUICK_MENU) {
+                                (p / 0.14f).coerceIn(0f, 1f)
+                            } else {
+                                (p / 0.24f).coerceIn(0f, 1f)
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .size(width = quickMenuWidth, height = quickMenuHeight)
+                        .clickable(
+                            enabled = stage == ReaderMenuStage.QUICK_MENU,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = quickAnim.value
+                                alpha = when {
+                                    latestQuickClosingToTheme.value -> ((p - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                                    latestStage.value == ReaderMenuStage.QUICK_MENU -> ((p - 0.08f) / 0.38f).coerceIn(0f, 1f)
+                                    else -> ((p - 0.20f) / 0.34f).coerceIn(0f, 1f)
+                                }
+                            }
+                    ) {
+                        ReaderQuickActionPopoverContent(
+                            lineGuideEnabled = settings.lineGuideEnabled,
+                            onToggleLineGuide = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleLineGuide()
+                            },
+                            onShareBook = {
+                                onChangeStage(ReaderMenuStage.BUTTON)
+                                onShareBook()
+                            },
+                            onOpenToc = {
+                                onChangeStage(ReaderMenuStage.BUTTON)
+                                onOpenToc()
+                            },
+                            onOpenSearch = {
+                                onChangeStage(ReaderMenuStage.BUTTON)
+                                onOpenSearch()
+                            },
+                            onOpenThemeSettings = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onChangeStage(ReaderMenuStage.THEME_SETTINGS)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Layer 3: Full-Width "主题与设置" / "自定义" Card (Video 00:05–00:10) morphing at 120 FPS!
+        if (mountTheme) {
+            val fromQuickStartX = (quickMenuWidth.value / fullCardWidth.value).coerceIn(0.55f, 0.85f)
+            val fromQuickStartY = (quickMenuHeight.value / themeCardHeight.value).coerceIn(0.45f, 0.75f)
+            val fromOrbStart = (buttonSize.value / fullCardWidth.value).coerceIn(0.12f, 0.18f)
+            val orbPivotInCard = TransformOrigin(
+                pivotFractionX = ((fullCardWidth.value - 33f) / fullCardWidth.value).coerceIn(0.80f, 0.96f),
+                pivotFractionY = ((themeCardHeight.value - 29f) / themeCardHeight.value).coerceIn(0.84f, 0.96f),
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                LiquidGlassMorphCard(
+                    backdrop = backdrop,
+                    shape = themeShape,
+                    blurRadius = 13.5.dp,
+                    refractionHeight = 22.dp,
+                    refractionAmount = 38.dp,
+                    darkSurfaceAlpha = 0.78f,
+                    lightSurfaceAlpha = 0.80f,
+                    layerBlock = {
+                        val p = themeAnim.value.coerceAtLeast(0f)
+                        val clamped = p.coerceIn(0f, 1f)
+                        if (latestThemeMorphFromQuick.value) {
+                            // Blooming cleanly out of Quick Menu's bottom-right footprint!
+                            val sX = (fromQuickStartX + (1f - fromQuickStartX) * p).coerceAtLeast(0.40f)
+                            val sY = (fromQuickStartY + (1f - fromQuickStartY) * p).coerceAtLeast(0.35f)
+                            transformOrigin = TransformOrigin(0.95f, 0.95f)
+                            scaleX = sX
+                            scaleY = sY
+                            alpha = (p / 0.18f).coerceIn(0f, 1f)
+                        } else {
+                            // Collapsing directly back into the bottom-right 50dp orb (never flashes Quick Menu!)
+                            val fluidPulse = sin(clamped * PI).toFloat() * 0.025f
+                            val sX = (fromOrbStart + (1f - fromOrbStart) * p * (1f + fluidPulse)).coerceAtLeast(0.10f)
+                            val sY = (fromOrbStart + (1f - fromOrbStart) * p * (1f - fluidPulse * 0.3f)).coerceAtLeast(0.10f)
+                            transformOrigin = orbPivotInCard
+                            scaleX = sX
+                            scaleY = sY
+                            alpha = (p / 0.24f).coerceIn(0f, 1f)
+                        }
+                    },
+                    modifier = Modifier
+                        .size(width = fullCardWidth, height = themeCardHeight)
+                        .clickable(
+                            enabled = isThemeFamily,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = themeAnim.value
+                                alpha = if (latestStage.value == ReaderMenuStage.THEME_SETTINGS ||
+                                    latestStage.value == ReaderMenuStage.CUSTOMIZE
+                                ) {
+                                    ((p - 0.10f) / 0.36f).coerceIn(0f, 1f)
+                                } else {
+                                    ((p - 0.24f) / 0.36f).coerceIn(0f, 1f)
+                                }
+                            }
+                    ) {
+                        AnimatedContent(
+                            targetState = lastThemeStage,
+                            transitionSpec = {
+                                if (initialState == ReaderMenuStage.THEME_SETTINGS && targetState == ReaderMenuStage.CUSTOMIZE) {
+                                    (fadeIn(tween(190)) + slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 8 }) togetherWith
+                                        (fadeOut(tween(130)) + slideOutHorizontally(tween(190)) { -it / 10 })
+                                } else {
+                                    (fadeIn(tween(190)) + slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 8 }) togetherWith
+                                        (fadeOut(tween(130)) + slideOutHorizontally(tween(190)) { it / 10 })
+                                }
+                            },
+                            label = "reader_theme_customize_stage"
+                        ) { activeStage ->
+                            when (activeStage) {
+                                ReaderMenuStage.CUSTOMIZE -> {
+                                    ReaderCustomizeCardContent(
+                                        settings = settings,
+                                        customFonts = customFonts,
+                                        onBack = { onChangeStage(ReaderMenuStage.THEME_SETTINGS) },
+                                        onClose = { onChangeStage(ReaderMenuStage.BUTTON) },
+                                        onApplyPreset = onApplyPreset,
+                                        onUpdateSettings = onUpdateSettings,
+                                        onImportFont = onImportFont,
+                                        onShowMessage = onShowMessage,
+                                    )
+                                }
+
+                                else -> {
+                                    ReaderThemeAndSettingsCardContent(
+                                        settings = settings,
+                                        resolvedDark = resolvedDark,
+                                        isCustomizedFromPreset = isCustomizedFromPreset,
+                                        inlineSubPanel = inlineSubPanel,
+                                        onToggleInlineSubPanel = { target ->
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            inlineSubPanel = if (inlineSubPanel == target) 0 else target
+                                        },
+                                        onClose = { onChangeStage(ReaderMenuStage.BUTTON) },
+                                        onApplyPreset = { theme ->
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onApplyPreset(theme)
+                                        },
+                                        onUpdateSettings = onUpdateSettings,
+                                        onOpenCustomize = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onChangeStage(ReaderMenuStage.CUSTOMIZE)
+                                        },
+                                        onShowMessage = onShowMessage,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Crisp 3-line Apple Books floating orb menu glyph (matches the bottom-right glass orb in video 00:03).
+ */
+@Composable
+private fun AppleBooksMenuOrbGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val stroke = 2.0.dp.toPx()
+        val w = size.width
+        val h = size.height
+        val ys = listOf(h * 0.24f, h * 0.50f, h * 0.76f)
+        val widths = listOf(w * 0.72f, w * 0.86f, w * 0.62f)
+        ys.forEachIndexed { idx, y ->
+            val startX = (w - widths[idx]) * 0.5f
+            drawLine(
+                color = color,
+                start = Offset(startX, y),
+                end = Offset(startX + widths[idx], y),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+/**
+ * Custom crisp "导读线" (Line Guide) icon matching video 00:02: subtle top/bottom dim bars + glowing focus bar.
+ */
+@Composable
+private fun LineGuideMenuGlyph(
+    color: Color,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val thinStroke = 1.6.dp.toPx()
+        val midAlpha = if (active) 1f else 0.95f
+        val edgeAlpha = if (active) 0.50f else 0.34f
+        // Top dim text line
+        drawLine(
+            color = color.copy(alpha = edgeAlpha),
+            start = Offset(w * 0.16f, h * 0.22f),
+            end = Offset(w * 0.84f, h * 0.22f),
+            strokeWidth = thinStroke,
+            cap = StrokeCap.Round
+        )
+        // Highlighted focus reading band
+        drawRoundRect(
+            color = color.copy(alpha = midAlpha),
+            topLeft = Offset(w * 0.08f, h * 0.40f),
+            size = Size(w * 0.84f, h * 0.20f),
+            cornerRadius = CornerRadius(h * 0.10f, h * 0.10f)
+        )
+        // Bottom dim text line
+        drawLine(
+            color = color.copy(alpha = edgeAlpha),
+            start = Offset(w * 0.16f, h * 0.78f),
+            end = Offset(w * 0.70f, h * 0.78f),
+            strokeWidth = thinStroke,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/**
+ * Video 00:02 floating popover menu content:
+ * Top quick icons row (导读线 / 共享) + divider + 3 clean rows (目录 / 在图书中搜索 / 大小 主题与设置).
+ */
+@Composable
+private fun ReaderQuickActionPopoverContent(
+    lineGuideEnabled: Boolean,
+    onToggleLineGuide: () -> Unit,
+    onShareBook: () -> Unit,
+    onOpenToc: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenThemeSettings: () -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val dividerColor = if (colors.isDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.08f)
+    val activeTileBg = colors.accentBlue.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Top Quick Action Icons Row (导读线 / 共享)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            QuickPopoverTile(
+                label = "导读线",
+                active = lineGuideEnabled,
+                activeBg = activeTileBg,
+                onClick = onToggleLineGuide,
+                modifier = Modifier.weight(1f)
+            ) { tint ->
+                LineGuideMenuGlyph(
+                    color = tint,
+                    active = lineGuideEnabled,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            QuickPopoverTile(
+                label = "共享",
+                active = false,
+                activeBg = activeTileBg,
+                onClick = onShareBook,
+                modifier = Modifier.weight(1f)
+            ) { tint ->
+                Icon(
+                    imageVector = Icons.Rounded.IosShare,
+                    contentDescription = "共享",
+                    tint = tint,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+
+        HorizontalDivider(
+            color = dividerColor,
+            thickness = 0.6.dp,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+
+        // Vertical Action List (目录 / 在图书中搜索 / 大小 主题与设置)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            QuickPopoverListRow(
+                label = "目录",
+                onClick = onOpenToc,
+                leading = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                        contentDescription = null,
+                        tint = colors.labelPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            )
+            QuickPopoverListRow(
+                label = "在图书中搜索",
+                onClick = onOpenSearch,
+                leading = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = colors.labelPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            )
+            QuickPopoverListRow(
+                label = "主题与设置",
+                onClick = onOpenThemeSettings,
+                leading = {
+                    // Authentic Chinese Apple Books "大小" glyph (matches video 00:02!)
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)) {
+                                append("大")
+                            }
+                            withStyle(SpanStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium)) {
+                                append("小")
+                            }
+                        },
+                        color = colors.labelPrimary,
+                        maxLines = 1
+                    )
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickPopoverTile(
+    label: String,
+    active: Boolean,
+    activeBg: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconContent: @Composable (tint: Color) -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val scale = rememberApplePressScale(interaction, pressedScale = 0.92f)
+    val tint = if (active) colors.accentBlue else colors.labelPrimary
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) activeBg else Color.Transparent)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        iconContent(tint)
+        Text(
+            text = label,
+            color = if (active) colors.accentBlue else colors.labelPrimary.copy(alpha = 0.90f),
+            fontSize = 11.5.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun QuickPopoverListRow(
+    label: String,
+    onClick: () -> Unit,
+    leading: @Composable () -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val scale = rememberApplePressScale(interaction, pressedScale = 0.97f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(47.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.width(30.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            leading()
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            color = colors.labelPrimary,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * 1:1 recreation of Video 00:05 "主题与设置" floating Liquid Glass card:
+ * - Header: circular glass "×" + "主题与设置"
+ * - Quick row: [ 小 | 大 ] pill + [ PageTurn | Appearance(☾✨) ] pill (with smooth inline selectors)
+ * - Brightness bar: low sun -- bright slim slider -- high sun (tap low sun for system auto)
+ * - 3x2 Theme Preset Grid: 原始 / 安静 / 纸质 / 粗体 / 平静 / 专注 with "大小" preview & "*" badge
+ * - Full-width glass "⚙ 自定义" pill button
+ */
+@Composable
+private fun ReaderThemeAndSettingsCardContent(
+    settings: ReaderSettings,
+    resolvedDark: Boolean,
+    isCustomizedFromPreset: Boolean,
+    inlineSubPanel: Int,
+    onToggleInlineSubPanel: (Int) -> Unit,
+    onClose: () -> Unit,
+    onApplyPreset: (ReaderPresetTheme) -> Unit,
+    onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
+    onOpenCustomize: () -> Unit,
+    onShowMessage: (String) -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val haptic = LocalHapticFeedback.current
+    val pillBg = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
+    val pillBorder = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f)
+    val activeIconBg = if (colors.isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.92f)
+    val selectedOutline = if (colors.isDark) Color.White.copy(alpha = 0.85f) else Color(0xFF1C1C1E)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        // 1. Header Row: Circular Glass Close Button + "主题与设置"
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val closeInteraction = remember { MutableInteractionSource() }
+            val closeScale = rememberApplePressScale(closeInteraction, pressedScale = 0.88f)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .graphicsLayer {
+                        scaleX = closeScale
+                        scaleY = closeScale
+                    }
+                    .clip(CircleShape)
+                    .background(pillBg)
+                    .border(0.75.dp, pillBorder, CircleShape)
+                    .clickable(interactionSource = closeInteraction, indication = null, onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "关闭主题与设置",
+                    tint = colors.labelPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "主题与设置",
+                color = colors.labelPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        // 2. Quick Control Dual Pills Row: [ 小 | 大 ]  +  [ 翻页样式 | 亮暗外观 ]
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Left Font-Size Pill: 小 / 大
+                Row(
+                    modifier = Modifier
+                        .weight(1.08f)
+                        .height(46.dp)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .border(0.75.dp, pillBorder, CircleShape),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val canShrink = settings.fontSizeSp > 12.1f
+                    val canGrow = settings.fontSizeSp < 33.9f
+                    val shrinkInteraction = remember { MutableInteractionSource() }
+                    val shrinkScale = rememberApplePressScale(shrinkInteraction, pressedScale = 0.90f)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = shrinkScale
+                                scaleY = shrinkScale
+                            }
+                            .clickable(
+                                enabled = canShrink,
+                                interactionSource = shrinkInteraction,
+                                indication = null
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUpdateSettings { it.copy(fontSizeSp = (it.fontSizeSp - 1f).coerceAtLeast(12f)) }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "小",
+                            color = colors.labelPrimary.copy(alpha = if (canShrink) 0.94f else 0.34f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(0.6.dp)
+                            .height(18.dp)
+                            .background(if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f))
+                    )
+                    val growInteraction = remember { MutableInteractionSource() }
+                    val growScale = rememberApplePressScale(growInteraction, pressedScale = 0.90f)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = growScale
+                                scaleY = growScale
+                            }
+                            .clickable(
+                                enabled = canGrow,
+                                interactionSource = growInteraction,
+                                indication = null
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onUpdateSettings { it.copy(fontSizeSp = (it.fontSizeSp + 1f).coerceAtMost(34f)) }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "大",
+                            color = colors.labelPrimary.copy(alpha = if (canGrow) 0.98f else 0.34f),
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                // Right Page-Turn & Appearance Dual Icon Pill
+                Row(
+                    modifier = Modifier
+                        .weight(0.92f)
+                        .height(46.dp)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .border(0.75.dp, pillBorder, CircleShape)
+                        .padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val pageActive = inlineSubPanel == 1
+                    val pageInteraction = remember { MutableInteractionSource() }
+                    val pageScale = rememberApplePressScale(pageInteraction, pressedScale = 0.90f)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = pageScale
+                                scaleY = pageScale
+                            }
+                            .clip(CircleShape)
+                            .background(if (pageActive) activeIconBg else Color.Transparent)
+                            .clickable(interactionSource = pageInteraction, indication = null) {
+                                onToggleInlineSubPanel(1)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                            contentDescription = "翻页与滚动效果",
+                            tint = if (pageActive) colors.accentBlue else colors.labelPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    val appearActive = inlineSubPanel == 2
+                    val appearInteraction = remember { MutableInteractionSource() }
+                    val appearScale = rememberApplePressScale(appearInteraction, pressedScale = 0.90f)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = appearScale
+                                scaleY = appearScale
+                            }
+                            .clip(CircleShape)
+                            .background(if (appearActive) activeIconBg else Color.Transparent)
+                            .clickable(interactionSource = appearInteraction, indication = null) {
+                                onToggleInlineSubPanel(2)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NightsStay,
+                            contentDescription = "外观与深色模式",
+                            tint = if (appearActive) colors.accentBlue else colors.labelPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            // Smooth Inline Selector Strip (only visible when user taps PageTurn or Appearance icon!)
+            AnimatedVisibility(
+                visible = inlineSubPanel != 0,
+                enter = expandVertically(spring(dampingRatio = 0.80f, stiffness = 380f)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(180)) + fadeOut(tween(130)),
+            ) {
+                when (inlineSubPanel) {
+                    1 -> {
+                        val shortLabels = listOf("层次覆盖", "仿真卷页", "淡入淡出", "滚动")
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("翻页与滚动方式", color = colors.labelSecondary, fontSize = 11.5.sp)
+                            LiquidGlassSegmentedControl(
+                                items = shortLabels,
+                                selectedIndex = PageTurnMode.entries.indexOf(settings.pageTurnMode).coerceAtLeast(0),
+                                onSelect = { idx ->
+                                    val chosen = PageTurnMode.entries[idx]
+                                    onUpdateSettings { it.copy(pageTurnMode = chosen) }
+                                },
+                                cornerRadius = 12.dp,
+                                fontSizeSp = 11.5f,
+                                itemHeight = 32.dp,
+                                accentPill = true,
+                            )
+                        }
+                    }
+                    2 -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("外观模式（与主页同步）", color = colors.labelSecondary, fontSize = 11.5.sp)
+                            LiquidGlassSegmentedControl(
+                                items = AppearanceMode.entries.map { it.label },
+                                selectedIndex = AppearanceMode.entries.indexOf(settings.appearanceMode).coerceAtLeast(0),
+                                onSelect = { idx ->
+                                    val chosen = AppearanceMode.entries[idx]
+                                    onUpdateSettings { it.copy(appearanceMode = chosen) }
+                                },
+                                cornerRadius = 12.dp,
+                                fontSizeSp = 11.5f,
+                                itemHeight = 32.dp,
+                                accentPill = true,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Minimalist Brightness Slider Row (Video 00:05: small sun -- white bar + orb -- big sun)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.BrightnessLow,
+                contentDescription = "点击恢复跟随系统亮度",
+                tint = colors.labelSecondary,
+                modifier = Modifier
+                    .size(18.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        onUpdateSettings { it.copy(brightnessOverride = -1f) }
+                        onShowMessage("亮度已恢复跟随系统")
+                    }
+            )
+            AppleSlimSlider(
+                value = if (settings.brightnessOverride < 0f) 0.45f else settings.brightnessOverride,
+                onValueChange = { v ->
+                    onUpdateSettings { it.copy(brightnessOverride = v.coerceIn(0f, 1f)) }
+                },
+                activeTrackColor = if (colors.isDark) Color.White else Color(0xFF1C1C1E),
+                trackHeightRest = 5.dp,
+                trackHeightActive = 7.dp,
+                thumbWidth = 22.dp,
+                thumbHeight = 22.dp,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.Rounded.BrightnessHigh,
+                contentDescription = "最大阅读亮度",
+                tint = colors.labelSecondary,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+
+        // 4. 6 Preset Theme Cards in 3x2 Grid (原始 / 安静 / 纸质 / 粗体 / 平静 / 专注)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ReaderPresetTheme.entries.chunked(3).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowItems.forEach { theme ->
+                        val selected = settings.presetTheme == theme
+                        val previewBg = theme.bgColor(resolvedDark)
+                        val previewFg = theme.textColor(resolvedDark)
+                        val interaction = remember { MutableInteractionSource() }
+                        val pressScale = rememberApplePressScale(interaction, pressedScale = 0.94f)
+                        val selScale by animateFloatAsState(
+                            targetValue = if (selected) 1.02f else 1.0f,
+                            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+                            label = "preset_card_sel"
+                        )
+                        val cardFontFamily = when (theme.defaultFontId) {
+                            "serif" -> FontFamily.Serif
+                            "mono_serif" -> FontFamily.Monospace
+                            else -> FontFamily.SansSerif
+                        }
+                        val cardShape = RoundedCornerShape(18.dp)
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(82.dp)
+                                .graphicsLayer {
+                                    scaleX = pressScale * selScale
+                                    scaleY = pressScale * selScale
+                                }
+                                .clip(cardShape)
+                                .background(previewBg)
+                                .border(
+                                    width = if (selected) 2.2.dp else 0.75.dp,
+                                    color = if (selected) selectedOutline else pillBorder,
+                                    shape = cardShape
+                                )
+                                .clickable(interactionSource = interaction, indication = null) {
+                                    onApplyPreset(theme)
+                                }
+                        ) {
+                            if (selected) {
+                                Text(
+                                    text = if (isCustomizedFromPreset) "*" else "·",
+                                    color = previewFg.copy(alpha = 0.85f),
+                                    fontSize = if (isCustomizedFromPreset) 16.sp else 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 4.dp, end = 9.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.align(Alignment.Center),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = buildAnnotatedString {
+                                        withStyle(
+                                            SpanStyle(
+                                                fontSize = 23.sp,
+                                                fontWeight = if (theme.defaultBold) FontWeight.Bold else FontWeight.Medium,
+                                                fontFamily = cardFontFamily,
+                                            )
+                                        ) {
+                                            append("大")
+                                        }
+                                        withStyle(
+                                            SpanStyle(
+                                                fontSize = 18.sp,
+                                                fontWeight = if (theme.defaultBold) FontWeight.Bold else FontWeight.Normal,
+                                                fontFamily = cardFontFamily,
+                                            )
+                                        ) {
+                                            append("小")
+                                        }
+                                    },
+                                    color = previewFg,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = theme.displayName,
+                                    color = previewFg.copy(alpha = 0.72f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Full-width Bottom "⚙ 自定义" Glass Pill Button (Video 00:05)
+        val customInteraction = remember { MutableInteractionSource() }
+        val customScale = rememberApplePressScale(customInteraction, pressedScale = 0.965f)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .graphicsLayer {
+                    scaleX = customScale
+                    scaleY = customScale
+                }
+                .clip(CircleShape)
+                .background(pillBg)
+                .border(0.75.dp, pillBorder, CircleShape)
+                .clickable(interactionSource = customInteraction, indication = null, onClick = onOpenCustomize),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = null,
+                tint = colors.labelPrimary,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "自定义",
+                color = colors.labelPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+/**
+ * Secondary view inside the same morphing Liquid Glass card when tapping "自定义":
+ * Houses fonts, custom TTF/OTF import, page turn, appearance, bold/justify/2-col, spacing & line guide!
+ */
+@Composable
+private fun ReaderCustomizeCardContent(
+    settings: ReaderSettings,
+    customFonts: List<CustomFontItem>,
+    onBack: () -> Unit,
+    onClose: () -> Unit,
+    onApplyPreset: (ReaderPresetTheme) -> Unit,
+    onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
+    onImportFont: () -> Unit,
+    onShowMessage: (String) -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val glassChipBg = if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.055f)
+    val glassChipBorder = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp, vertical = 16.dp)
+    ) {
+        // Header: Circular Back (<) + "自定义" + Circular Close (×)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val backInteraction = remember { MutableInteractionSource() }
+                val backScale = rememberApplePressScale(backInteraction, pressedScale = 0.88f)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .graphicsLayer {
+                            scaleX = backScale
+                            scaleY = backScale
+                        }
+                        .clip(CircleShape)
+                        .background(glassChipBg)
+                        .border(0.75.dp, glassChipBorder, CircleShape)
+                        .clickable(interactionSource = backInteraction, indication = null, onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "返回主题与设置",
+                        tint = colors.labelPrimary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "自定义",
+                    color = colors.labelPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            val closeInteraction = remember { MutableInteractionSource() }
+            val closeScale = rememberApplePressScale(closeInteraction, pressedScale = 0.88f)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .graphicsLayer {
+                        scaleX = closeScale
+                        scaleY = closeScale
+                    }
+                    .clip(CircleShape)
+                    .background(glassChipBg)
+                    .border(0.75.dp, glassChipBorder, CircleShape)
+                    .clickable(interactionSource = closeInteraction, indication = null, onClick = onClose),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "关闭",
+                    tint = colors.labelPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Fonts selector + import custom TTF/OTF
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("字体", color = colors.labelSecondary, fontSize = 13.sp)
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
+                        .clickable(onClick = onImportFont)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.FontDownload, null, tint = colors.accentBlueSoftText, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("导入 TTF/OTF", color = colors.accentBlueSoftText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(BuiltInFonts) { f ->
+                    val selected = settings.fontFamilyId == f.id
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) colors.accentBlue else glassChipBg)
+                            .border(
+                                width = if (selected) 0.dp else 0.7.dp,
+                                color = if (selected) Color.Transparent else glassChipBorder,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onUpdateSettings { it.copy(fontFamilyId = f.id) } }
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            text = f.name,
+                            color = if (selected) Color.White else colors.labelPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                items(customFonts) { cf ->
+                    val selected = settings.fontFamilyId == cf.id
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) colors.accentBlue else glassChipBg)
+                            .border(
+                                width = if (selected) 0.dp else 0.7.dp,
+                                color = if (selected) Color.Transparent else glassChipBorder,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onUpdateSettings { it.copy(fontFamilyId = cf.id) } }
+                            .padding(horizontal = 14.dp, vertical = 9.dp)
+                    ) {
+                        Text(
+                            text = cf.name,
+                            color = if (selected) Color.White else colors.labelPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            // Fine typography toggles
+            ToggleSettingRow(
+                label = "粗体字",
+                checked = settings.boldText,
+                onCheckedChange = { c -> onUpdateSettings { it.copy(boldText = c) } }
+            )
+            ToggleSettingRow(
+                label = "两端对齐",
+                checked = settings.justifyText,
+                onCheckedChange = { c -> onUpdateSettings { it.copy(justifyText = c) } }
+            )
+            ToggleSettingRow(
+                label = "横屏双栏显示",
+                checked = settings.twoColumnLandscape,
+                onCheckedChange = { c -> onUpdateSettings { it.copy(twoColumnLandscape = c) } }
+            )
+
+            // Fine spacing sliders
+            SliderSettingRow(
+                label = "字号",
+                valueText = "${settings.fontSizeSp.roundToInt()} sp",
+                value = settings.fontSizeSp,
+                range = 12f..34f,
+                onChange = { v -> onUpdateSettings { it.copy(fontSizeSp = v) } }
+            )
+            SliderSettingRow(
+                label = "行距",
+                valueText = String.format("%.2fx", settings.lineHeight),
+                value = settings.lineHeight,
+                range = 1.2f..2.4f,
+                onChange = { v -> onUpdateSettings { it.copy(lineHeight = v) } }
+            )
+            SliderSettingRow(
+                label = "字距",
+                valueText = String.format("%.2fem", settings.letterSpacingEm),
+                value = settings.letterSpacingEm,
+                range = -0.02f..0.20f,
+                onChange = { v -> onUpdateSettings { it.copy(letterSpacingEm = v) } }
+            )
+            SliderSettingRow(
+                label = "词距",
+                valueText = String.format("%.2fem", settings.wordSpacingEm),
+                value = settings.wordSpacingEm,
+                range = 0f..0.40f,
+                onChange = { v -> onUpdateSettings { it.copy(wordSpacingEm = v) } }
+            )
+            SliderSettingRow(
+                label = "页边距",
+                valueText = "${settings.marginHorizontalDp.roundToInt()} dp",
+                value = settings.marginHorizontalDp,
+                range = 8f..48f,
+                onChange = { v -> onUpdateSettings { it.copy(marginHorizontalDp = v) } }
+            )
+
+            // Page Turn Mode draggable Liquid Glass segmented bar + active mode description
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("翻页与滚动效果", color = colors.labelSecondary, fontSize = 13.sp)
+                    Text(
+                        text = settings.pageTurnMode.subtitle,
+                        color = colors.labelTertiary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                LiquidGlassSegmentedControl(
+                    items = listOf("层次覆盖", "仿真卷页", "淡入淡出", "滚动"),
+                    selectedIndex = PageTurnMode.entries.indexOf(settings.pageTurnMode).coerceAtLeast(0),
+                    onSelect = { idx ->
+                        val chosen = PageTurnMode.entries[idx]
+                        onUpdateSettings { it.copy(pageTurnMode = chosen) }
+                    },
+                    cornerRadius = 12.dp,
+                    fontSizeSp = 11.5f,
+                    itemHeight = 34.dp,
+                    accentPill = true,
+                )
+            }
+
+            // Appearance Mode (synced with Home)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("浅色与深色模式（与主页同步）", color = colors.labelSecondary, fontSize = 13.sp)
+                LiquidGlassSegmentedControl(
+                    items = AppearanceMode.entries.map { it.label },
+                    selectedIndex = AppearanceMode.entries.indexOf(settings.appearanceMode).coerceAtLeast(0),
+                    onSelect = { idx ->
+                        val chosen = AppearanceMode.entries[idx]
+                        onUpdateSettings { it.copy(appearanceMode = chosen) }
+                    },
+                    cornerRadius = 12.dp,
+                    fontSizeSp = 11.5f,
+                    accentPill = true,
+                )
+            }
+
+            // Line Guide (导读线) Detailed Controls
+            ToggleSettingRow(
+                label = "启用导读线（行导引）",
+                checked = settings.lineGuideEnabled,
+                onCheckedChange = { c -> onUpdateSettings { it.copy(lineGuideEnabled = c) } }
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("导读线高亮行数", color = colors.labelSecondary, fontSize = 13.sp)
+                LiquidGlassSegmentedControl(
+                    items = listOf("1 行", "2 行", "3 行"),
+                    selectedIndex = (settings.lineGuideLines - 1).coerceIn(0, 2),
+                    onSelect = { idx ->
+                        onUpdateSettings { it.copy(lineGuideLines = idx + 1, lineGuideEnabled = true) }
+                    },
+                    cornerRadius = 12.dp,
+                    fontSizeSp = 12.5f,
+                    itemHeight = 34.dp,
+                    accentPill = true,
+                )
+            }
+            SliderSettingRow(
+                label = "周围遮罩暗度",
+                valueText = "${(settings.lineGuideDimAlpha * 100).roundToInt()}%",
+                value = settings.lineGuideDimAlpha,
+                range = 0.25f..0.85f,
+                onChange = { v -> onUpdateSettings { it.copy(lineGuideDimAlpha = v) } }
+            )
+
+            // Reset typography & brightness button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(glassChipBg)
+                    .border(0.7.dp, glassChipBorder, CircleShape)
+                    .clickable {
+                        onApplyPreset(settings.presetTheme)
+                        onUpdateSettings {
+                            it.copy(
+                                fontSizeSp = 18f,
+                                letterSpacingEm = 0.02f,
+                                wordSpacingEm = 0f,
+                                marginHorizontalDp = 22f,
+                                brightnessOverride = -1f,
+                            )
+                        }
+                        onShowMessage("已恢复当前主题默认排版与系统亮度")
+                    }
+                    .padding(vertical = 11.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.RestartAlt, null, tint = colors.labelSecondary, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("还原主题默认排版与系统亮度", color = colors.labelSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleSettingRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val rowBg = if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.56f)
+    val rowBorder = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(rowBg)
+            .border(0.7.dp, rowBorder, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, color = colors.labelPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SliderSettingRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onChange: (Float) -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val span = (range.endInclusive - range.start).coerceAtLeast(0.0001f)
+    val norm = ((value - range.start) / span).coerceIn(0f, 1f)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(label, color = colors.labelSecondary, fontSize = 13.sp)
+            Text(valueText, color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        AppleSlimSlider(
+            value = norm,
+            onValueChange = { f ->
+                onChange((range.start + f * span).coerceIn(range.start, range.endInclusive))
+            }
+        )
+    }
+}
+
+/**
+ * Combined Directory (TOC with estimated page numbers), Annotations & Notes (with color filter & export),
+ * and Bookmarks Liquid Glass Bottom Sheet.
+ */
+@Composable
+fun ReaderTocAndAnnotationsSheet(
+    visible: Boolean,
+    backdrop: Backdrop?,
+    bookTitle: String,
+    chapters: List<EpubChapterInfo>,
+    tocEntries: List<EpubTocEntry> = emptyList(),
+    currentChapterIndex: Int,
+    annotations: List<AnnotationEntity>,
+    bookmarks: List<BookmarkEntity>,
+    initialTab: Int = 0,
+    expandOrigin: TransformOrigin = TransformOrigin(0.88f, 0.92f),
+    onDismiss: () -> Unit,
+    onSelectChapter: (Int) -> Unit,
+    onSelectTocEntry: ((EpubTocEntry) -> Unit)? = null,
+    onSelectAnnotation: (AnnotationEntity) -> Unit,
+    onEditAnnotation: (AnnotationEntity) -> Unit,
+    onDeleteAnnotation: (String) -> Unit,
+    onExportAnnotations: () -> Unit,
+    onSelectBookmark: (BookmarkEntity) -> Unit,
+    onDeleteBookmark: (String) -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val glassCardBg = if (colors.isDark) Color.White.copy(alpha = 0.095f) else Color.White.copy(alpha = 0.54f)
+    val glassCardBorder = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f)
+    val glassDivider = if (colors.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
+
+    val displayToc = remember(tocEntries, chapters) {
+        if (tocEntries.isNotEmpty()) {
+            tocEntries
+        } else {
+            chapters.map { ch ->
+                EpubTocEntry(
+                    title = ch.title,
+                    chapterIndex = ch.index,
+                    anchorId = null,
+                    depth = 0,
+                    estimatedStartPage = ch.estimatedStartPage,
+                )
+            }
+        }
+    }
+
+    // Resolve the exact TOC row matching the chapter currently being read (handles multi-file split chapters!)
+    val activeTocListIndex = remember(displayToc, currentChapterIndex) {
+        val exact = displayToc.indexOfFirst { it.chapterIndex == currentChapterIndex }
+        if (exact >= 0) exact
+        else displayToc.indexOfLast { it.chapterIndex <= currentChapterIndex }.coerceAtLeast(0)
+    }
+
+    LiquidGlassBottomSheet(
+        visible = visible,
+        backdrop = backdrop,
+        onDismiss = onDismiss,
+        expandOrigin = expandOrigin,
+    ) {
+        var activeTab by remember(initialTab) { mutableIntStateOf(initialTab) }
+        var colorFilter by remember { mutableStateOf<HighlightColor?>(null) }
+        val tocListState = rememberLazyListState()
+
+        LaunchedEffect(visible, initialTab) {
+            if (visible) {
+                activeTab = initialTab
+            }
+        }
+
+        // Auto-jump to current reading chapter position whenever TOC sheet opens or switches to 目录 tab!
+        LaunchedEffect(visible, activeTab, activeTocListIndex, displayToc.size) {
+            if (visible && activeTab == 0 && displayToc.isNotEmpty() && activeTocListIndex in displayToc.indices) {
+                val targetScrollIdx = (activeTocListIndex - 2).coerceAtLeast(0)
+                tocListState.scrollToItem(targetScrollIdx)
+            }
+        }
+
+        val filteredAnnotations = remember(annotations, colorFilter) {
+            if (colorFilter == null) annotations
+            else annotations.filter { it.colorName == colorFilter!!.name }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(520.dp)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = bookTitle,
+                    color = colors.labelPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (activeTab == 1 && annotations.isNotEmpty()) {
+                    TextButton(onClick = onExportAnnotations) {
+                        Icon(Icons.Rounded.Share, null, tint = colors.accentBlue, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("导出", color = colors.accentBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LiquidGlassSegmentedControl(
+                items = listOf("目录 (${displayToc.size})", "批注 (${annotations.size})", "书签 (${bookmarks.size})"),
+                selectedIndex = activeTab,
+                onSelect = { activeTab = it },
+                cornerRadius = 13.dp,
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { w -> if (forward) w / 10 else -w / 10 }) togetherWith
+                        (fadeOut(tween(140)) +
+                            slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { w -> if (forward) -w / 12 else w / 12 })
+                },
+                label = "toc_sheet_tabs",
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            ) { tab ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+            when (tab) {
+                0 -> {
+                    LazyColumn(
+                        state = tocListState,
+                        modifier = Modifier.fillMaxWidth().weight(1f)
+                    ) {
+                        itemsIndexed(
+                            items = displayToc,
+                            key = { idx, item -> "${idx}_${item.chapterIndex}_${item.anchorId.orEmpty()}" }
+                        ) { idx, entry ->
+                            val isCurrent = idx == activeTocListIndex
+                            val startIndent = (10 + entry.depth.coerceIn(0, 3) * 14).dp
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (isCurrent) colors.accentBlue.copy(alpha = if (colors.isDark) 0.20f else 0.13f)
+                                        else Color.Transparent
+                                    )
+                                    .clickable {
+                                        if (onSelectTocEntry != null) {
+                                            onSelectTocEntry(entry)
+                                        } else {
+                                            onSelectChapter(entry.chapterIndex)
+                                        }
+                                        onDismiss()
+                                    }
+                                    .padding(start = startIndent, end = 10.dp, top = 13.dp, bottom = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = entry.title,
+                                    color = if (isCurrent) colors.accentBlue else colors.labelPrimary,
+                                    fontSize = if (entry.depth > 0) 14.sp else 15.sp,
+                                    fontWeight = when {
+                                        isCurrent -> FontWeight.SemiBold
+                                        entry.depth == 0 -> FontWeight.Medium
+                                        else -> FontWeight.Normal
+                                    },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = "第 ${entry.estimatedStartPage} 页",
+                                    color = colors.labelSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            HorizontalDivider(color = glassDivider, thickness = 0.5.dp)
+                        }
+                    }
+                }
+
+                1 -> {
+                    // Color filter strip
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    ) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (colorFilter == null) colors.accentBlue else glassCardBg)
+                                    .border(
+                                        width = if (colorFilter == null) 0.dp else 0.7.dp,
+                                        color = if (colorFilter == null) Color.Transparent else glassCardBorder,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { colorFilter = null }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("全部", color = if (colorFilter == null) Color.White else colors.labelPrimary, fontSize = 12.sp)
+                            }
+                        }
+                        items(HighlightColor.entries) { hc ->
+                            val sel = colorFilter == hc
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (sel) colors.accentBlue.copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+                                        else glassCardBg
+                                    )
+                                    .border(if (sel) 1.dp else 0.7.dp, if (sel) colors.accentBlue else glassCardBorder, CircleShape)
+                                    .clickable { colorFilter = if (sel) null else hc }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(hc.composeColor)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(hc.displayName, color = colors.labelPrimary, fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    if (filteredAnnotations.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Text("长按选中正文即可添加高亮、下划线与笔记", color = colors.labelSecondary, fontSize = 14.sp)
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(filteredAnnotations, key = { it.id }) { ann ->
+                                val hc = runCatching { HighlightColor.valueOf(ann.colorName) }.getOrDefault(HighlightColor.YELLOW)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(glassCardBg)
+                                        .border(0.7.dp, glassCardBorder, RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            onSelectAnnotation(ann)
+                                            onDismiss()
+                                        }
+                                        .padding(12.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .height(18.dp)
+                                                .clip(CircleShape)
+                                                .background(hc.composeColor)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = ann.chapterTitle.ifBlank { "第 ${ann.pageIndex + 1} 页" },
+                                            color = colors.labelSecondary,
+                                            fontSize = 12.sp,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        IconButton(onClick = { onEditAnnotation(ann) }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Rounded.EditNote, "编辑笔记", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
+                                        }
+                                        IconButton(onClick = { onDeleteAnnotation(ann.id) }, modifier = Modifier.size(28.dp)) {
+                                            Icon(Icons.Rounded.DeleteOutline, "删除", tint = colors.destructiveRed, modifier = Modifier.size(17.dp))
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = ann.selectedText,
+                                        color = colors.labelPrimary,
+                                        fontSize = 14.sp,
+                                        lineHeight = 20.sp,
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (ann.noteText.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "笔记：${ann.noteText}",
+                                            color = colors.accentBlue,
+                                            fontSize = 13.sp,
+                                            lineHeight = 18.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                2 -> {
+                    if (bookmarks.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                            Text("点击阅读器右上角书签图标即可快速标记页面", color = colors.labelSecondary, fontSize = 14.sp)
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(bookmarks, key = { it.id }) { bm ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(glassCardBg)
+                                        .border(0.7.dp, glassCardBorder, RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            onSelectBookmark(bm)
+                                            onDismiss()
+                                        }
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Rounded.Bookmark, null, tint = Color(0xFFFF453A), modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = bm.chapterTitle.ifBlank { "第 ${bm.pageIndex + 1} 页" },
+                                            color = colors.labelPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (bm.previewText.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = bm.previewText,
+                                                color = colors.labelSecondary,
+                                                fontSize = 12.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    IconButton(onClick = { onDeleteBookmark(bm.id) }, modifier = Modifier.size(30.dp)) {
+                                        Icon(Icons.Rounded.DeleteOutline, "删除书签", tint = colors.labelTertiary, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            }
+            }
+        }
+    }
+}
+
+/**
+ * In-book Full-Text Search Liquid Glass Bottom Sheet:
+ * - Safe below status bar & above soft keyboard (never overlaps status bar clock/icons).
+ * - Focus-reactive glass search field with IME Search action, inline spinner & animated clear pill.
+ * - Full-book / Current-chapter scope switcher with live match count badges.
+ * - Polished idle state (recent searches + book search overview) & multi-occurrence highlighted cards.
+ */
+@Composable
+fun ReaderSearchSheet(
+    visible: Boolean,
+    backdrop: Backdrop?,
+    bookTitle: String,
+    chapters: List<EpubChapterInfo>,
+    totalEstimatedPages: Int,
+    currentChapterIndex: Int,
+    query: String,
+    isSearching: Boolean,
+    results: List<BookSearchMatch>,
+    recentQueries: List<String>,
+    onQueryChange: (String) -> Unit,
+    onCommitQuery: (String) -> Unit,
+    onClearRecentQueries: () -> Unit,
+    onSelectMatch: (BookSearchMatch) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = ReaderTheme.colors
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var searchScope by remember { mutableIntStateOf(0) } // 0 = 全书, 1 = 本章
+    var isInputFocused by remember { mutableStateOf(false) }
+
+    val glassInputBg = if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.68f)
+    val glassCardBg = if (colors.isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.58f)
+    val glassBorder = if (colors.isDark) Color.White.copy(alpha = 0.085f) else Color.Black.copy(alpha = 0.06f)
+    val glassCardSheen = remember(colors.isDark) {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = if (colors.isDark) 0.08f else 0.36f),
+            0.45f to Color.Transparent,
+            1.0f to Color.Transparent,
+        )
+    }
+    val inputBorderColor by animateColorAsState(
+        targetValue = if (isInputFocused) {
+            colors.accentBlue.copy(alpha = if (colors.isDark) 0.72f else 0.62f)
+        } else {
+            glassBorder
+        },
+        animationSpec = tween(180),
+        label = "search_input_border"
+    )
+    val searchIconTint by animateColorAsState(
+        targetValue = if (isInputFocused || query.isNotBlank()) colors.accentBlue else colors.labelSecondary,
+        animationSpec = tween(180),
+        label = "search_icon_tint"
+    )
+
+    val currentChapter = chapters.getOrNull(currentChapterIndex)
+    val currentChapterMatches = remember(results, currentChapterIndex) {
+        results.filter { it.chapterIndex == currentChapterIndex }
+    }
+    val displayedResults = if (searchScope == 1) currentChapterMatches else results
+    val matchedChapterCount = remember(displayedResults) {
+        displayedResults.map { it.chapterIndex }.distinct().size
+    }
+
+    LiquidGlassBottomSheet(
+        visible = visible,
+        backdrop = backdrop,
+        onDismiss = {
+            keyboardController?.hide()
+            onDismiss()
+        },
+        expandOrigin = TransformOrigin(0.88f, 0.92f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(510.dp)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp)
+        ) {
+            // Header row: Title + book context subtitle + translucent close button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "书内全文搜索",
+                        color = colors.labelPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    if (bookTitle.isNotBlank()) {
+                        Text(
+                            text = buildString {
+                                append("《")
+                                append(bookTitle)
+                                append("》")
+                                if (chapters.isNotEmpty()) {
+                                    append(" · ")
+                                    append(chapters.size)
+                                    append(" 章")
+                                }
+                            },
+                            color = colors.labelSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                val closeInteraction = remember { MutableInteractionSource() }
+                val closeScale = rememberApplePressScale(closeInteraction, pressedScale = 0.90f)
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .graphicsLayer {
+                            scaleX = closeScale
+                            scaleY = closeScale
+                        }
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.065f))
+                        .border(0.7.dp, glassBorder, CircleShape)
+                        .clickable(
+                            interactionSource = closeInteraction,
+                            indication = null
+                        ) {
+                            keyboardController?.hide()
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "关闭搜索",
+                        tint = colors.labelSecondary,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Focus-reactive Liquid Glass pill search input
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .clip(CircleShape)
+                    .background(glassInputBg)
+                    .background(glassCardSheen)
+                    .border(if (isInputFocused) 1.15.dp else 0.75.dp, inputBorderColor, CircleShape)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = searchIconTint,
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = if (searchScope == 1) "在本章内搜索关键词" else "输入关键词搜索全书内容",
+                            color = colors.labelSecondary,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                val trimmed = query.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    onCommitQuery(trimmed)
+                                }
+                                keyboardController?.hide()
+                            }
+                        ),
+                        textStyle = TextStyle(color = colors.labelPrimary, fontSize = 15.sp),
+                        cursorBrush = SolidColor(colors.accentBlue),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { isInputFocused = it.isFocused }
+                    )
+                }
+                if (isSearching) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    CircularProgressIndicator(
+                        color = colors.accentBlue,
+                        strokeWidth = 1.8.dp,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                AnimatedVisibility(
+                    visible = query.isNotEmpty(),
+                    enter = fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.7f),
+                    exit = fadeOut(tween(110)) + scaleOut(tween(130), targetScale = 0.7f),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (colors.isDark) Color.White.copy(alpha = 0.20f)
+                                    else Color.Black.copy(alpha = 0.14f)
+                                )
+                                .clickable { onQueryChange("") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "清除",
+                                tint = if (colors.isDark) Color.White else Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Scope Segmented Switcher: 全书 / 本章 (with live result counters when active)
+            val hasCompletedQuery = query.isNotBlank() && !isSearching
+            val scopeLabels = remember(hasCompletedQuery, results.size, currentChapterMatches.size) {
+                if (hasCompletedQuery) {
+                    listOf("全书 (${results.size})", "本章 (${currentChapterMatches.size})")
+                } else {
+                    listOf("全书", "本章")
+                }
+            }
+            LiquidGlassSegmentedControl(
+                items = scopeLabels,
+                selectedIndex = searchScope,
+                onSelect = { searchScope = it },
+                cornerRadius = 12.dp,
+                fontSizeSp = 12.5f,
+                itemHeight = 30.dp,
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Dynamic Content Area (Idle Guide / Searching / Empty / Highlighted Results)
+            when {
+                query.isBlank() -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        // Recent Searches Chips (if any)
+                        if (recentQueries.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "最近搜索",
+                                    color = colors.labelSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "清空",
+                                    color = colors.accentBlue,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onClearRecentQueries)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(recentQueries, key = { it }) { past ->
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(glassCardBg)
+                                            .background(glassCardSheen)
+                                            .border(0.7.dp, glassBorder, CircleShape)
+                                            .clickable { onQueryChange(past) }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.History,
+                                            contentDescription = null,
+                                            tint = colors.labelTertiary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = past,
+                                            color = colors.labelPrimary,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(18.dp))
+                        } else {
+                            Spacer(modifier = Modifier.height(22.dp))
+                        }
+
+                        // Restrained Apple Books-style Idle Search Overview
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(glassCardBg)
+                                .background(glassCardSheen)
+                                .border(0.75.dp, glassBorder, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = colors.labelSecondary,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "搜索书内正文与章节",
+                            color = colors.labelPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (chapters.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "全书共 ${chapters.size} 章 · 约 ${totalEstimatedPages.coerceAtLeast(1)} 页",
+                                color = colors.labelSecondary,
+                                fontSize = 12.5.sp,
+                            )
+                        }
+                        if (currentChapter != null && currentChapter.title.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(glassCardBg)
+                                    .border(0.65.dp, glassBorder, CircleShape)
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "当前：${currentChapter.title}",
+                                    color = colors.labelSecondary,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "点选结果可直达对应段落，并支持一键返回原阅读位置",
+                            color = colors.labelTertiary,
+                            fontSize = 11.5.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
+
+                isSearching && displayedResults.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                color = colors.accentBlue,
+                                strokeWidth = 2.2.dp,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text("正在检索书内全文…", color = colors.labelSecondary, fontSize = 13.5.sp)
+                        }
+                    }
+                }
+
+                displayedResults.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(glassCardBg)
+                                    .border(0.7.dp, glassBorder, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SearchOff,
+                                    contentDescription = null,
+                                    tint = colors.labelSecondary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = if (searchScope == 1) {
+                                    "本章未找到「${query.trim()}」"
+                                } else {
+                                    "未找到与「${query.trim()}」相关的内容"
+                                },
+                                color = colors.labelPrimary,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            if (searchScope == 1 && results.isNotEmpty()) {
+                                Text(
+                                    text = "全书其他章节共有 ${results.size} 处匹配",
+                                    color = colors.labelSecondary,
+                                    fontSize = 12.sp,
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
+                                        .border(0.7.dp, colors.accentBlue.copy(alpha = 0.40f), CircleShape)
+                                        .clickable { searchScope = 0 }
+                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = "切换到全书查看",
+                                        color = colors.accentBlueSoftText,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "试试更换关键词或缩短搜索词句",
+                                    color = colors.labelTertiary,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (searchScope == 1) {
+                                "本章共找到 ${displayedResults.size} 处匹配"
+                            } else {
+                                "在 $matchedChapterCount 个章节中找到 ${displayedResults.size} 处匹配"
+                            },
+                            color = colors.labelSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        if (searchScope == 0 && results.size >= 150) {
+                            Text(
+                                text = "显示前 150 处",
+                                color = colors.labelTertiary,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        items(
+                            items = displayedResults,
+                            key = { "${it.chapterIndex}_${it.occurrenceInChapter}" }
+                        ) { match ->
+                            val cardInteraction = remember { MutableInteractionSource() }
+                            val cardScale = rememberApplePressScale(cardInteraction, pressedScale = 0.975f)
+                            val isCurrentChapter = match.chapterIndex == currentChapterIndex
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = cardScale
+                                        scaleY = cardScale
+                                    }
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(glassCardBg)
+                                    .background(glassCardSheen)
+                                    .border(0.75.dp, glassBorder, RoundedCornerShape(15.dp))
+                                    .clickable(
+                                        interactionSource = cardInteraction,
+                                        indication = null
+                                    ) {
+                                        val trimmed = query.trim()
+                                        if (trimmed.isNotEmpty()) onCommitQuery(trimmed)
+                                        keyboardController?.hide()
+                                        onSelectMatch(match)
+                                        onDismiss()
+                                    }
+                                    .padding(horizontal = 13.dp, vertical = 11.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = match.chapterTitle,
+                                            color = colors.accentBlue,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (isCurrentChapter) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
+                                                    .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                            ) {
+                                                Text(
+                                                    text = "本章",
+                                                    color = colors.accentBlueSoftText,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "约第 ${match.estimatedPage} 页",
+                                        color = colors.labelTertiary,
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(5.dp))
+                                val highlighted = remember(match.snippet, query) {
+                                    buildAnnotatedString {
+                                        val raw = match.snippet
+                                        val lowerSnippet = raw.lowercase()
+                                        val lowerQ = query.trim().lowercase()
+                                        if (lowerQ.isEmpty()) {
+                                            append(raw)
+                                        } else {
+                                            var cursor = 0
+                                            while (cursor < raw.length) {
+                                                val found = lowerSnippet.indexOf(lowerQ, cursor)
+                                                if (found < 0) {
+                                                    append(raw.substring(cursor))
+                                                    break
+                                                }
+                                                if (found > cursor) {
+                                                    append(raw.substring(cursor, found))
+                                                }
+                                                withStyle(
+                                                    SpanStyle(
+                                                        color = colors.accentBlueSoftText,
+                                                        fontWeight = FontWeight.Bold,
+                                                        background = colors.accentBlue.copy(alpha = if (colors.isDark) 0.26f else 0.17f)
+                                                    )
+                                                ) {
+                                                    append(raw.substring(found, found + lowerQ.length))
+                                                }
+                                                cursor = found + lowerQ.length
+                                            }
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = highlighted,
+                                    color = colors.labelPrimary,
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NoteEditorDialog(
+    selectedText: String,
+    initialNote: String,
+    initialColor: HighlightColor,
+    onDismiss: () -> Unit,
+    onSave: (String, HighlightColor) -> Unit,
+    onDelete: (() -> Unit)? = null,
+) {
+    val colors = ReaderTheme.colors
+    var note by remember { mutableStateOf(initialNote) }
+    var chosenColor by remember { mutableStateOf(initialColor) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.cardSurface,
+        title = { Text("批注与笔记", color = colors.labelPrimary, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "“$selectedText”",
+                    color = colors.labelSecondary,
+                    fontSize = 13.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.elevatedSurface)
+                        .padding(10.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    HighlightColor.entries.forEach { hc ->
+                        val isSel = chosenColor == hc
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(if (hc.isUnderline) colors.elevatedSurface else hc.composeColor)
+                                .border(
+                                    width = if (isSel) 2.2.dp else 0.6.dp,
+                                    color = if (isSel) colors.labelPrimary else colors.divider,
+                                    shape = CircleShape
+                                )
+                                .clickable { chosenColor = hc },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (hc.isUnderline) {
+                                Icon(Icons.Rounded.FormatUnderlined, null, tint = hc.composeColor, modifier = Modifier.size(16.dp))
+                            } else if (isSel) {
+                                Icon(Icons.Rounded.Check, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    placeholder = { Text("写下你的思考与感悟…") },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(note.trim(), chosenColor) }) {
+                Text("保存", color = colors.accentBlue, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            Row {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text("删除", color = colors.destructiveRed)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("取消", color = colors.labelSecondary)
+                }
+            }
+        }
+    )
+}
