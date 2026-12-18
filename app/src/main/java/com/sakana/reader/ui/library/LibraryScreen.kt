@@ -72,7 +72,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material3.AlertDialog
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -135,6 +135,7 @@ import com.sakana.reader.ui.components.LiquidGlassSurface
 import com.sakana.reader.ui.components.LocalBookCoverBoundsRegistry
 import com.sakana.reader.ui.components.LocalStableStatusBarTop
 import com.sakana.reader.ui.components.rememberApplePressScale
+import com.sakana.reader.ui.components.toAnchorBoundsPx
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -2354,12 +2355,24 @@ fun CollectionsAndFilterSheet(
 ) {
     val colors = ReaderTheme.colors
     var showNewColDialog by remember { mutableStateOf(false) }
+    var newColAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
+    var newColBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val glassChipBg = if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.56f)
     val glassChipBorder = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f)
     val glassDivider = if (colors.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
 
+    LaunchedEffect(visible) {
+        if (!visible) {
+            showNewColDialog = false
+        }
+    }
+
+    BackHandler(enabled = visible && showNewColDialog) {
+        showNewColDialog = false
+    }
+
     LiquidGlassAnchoredMorphPopover(
-        visible = visible,
+        visible = visible && !showNewColDialog,
         anchorBounds = anchorBounds,
         backdrop = backdrop,
         expandedWidth = 322.dp,
@@ -2392,10 +2405,14 @@ fun CollectionsAndFilterSheet(
                     }
                     Box(
                         modifier = Modifier
+                            .onGloballyPositioned { newColBtnCoords = it }
                             .clip(CircleShape)
                             .background(glassChipBg)
                             .border(0.7.dp, glassChipBorder, CircleShape)
-                            .clickable { showNewColDialog = true }
+                            .clickable {
+                                newColAnchor = newColBtnCoords.toAnchorBoundsPx() ?: anchorBounds
+                                showNewColDialog = true
+                            }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text("新建合集", color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -2450,13 +2467,26 @@ fun CollectionsAndFilterSheet(
         }
     }
 
-    if (showNewColDialog) {
+    LiquidGlassAnchoredMorphPopover(
+        visible = visible && showNewColDialog,
+        anchorBounds = newColAnchor ?: anchorBounds,
+        backdrop = backdrop,
+        expandedWidth = 308.dp,
+        expandedHeight = 204.dp,
+        expandedCornerRadius = 26.dp,
+        preferHorizontalCenter = true,
+        onDismiss = { showNewColDialog = false },
+    ) {
         var name by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showNewColDialog = false },
-            containerColor = colors.cardSurface,
-            title = { Text("新建自定义合集", color = colors.labelPrimary, fontWeight = FontWeight.SemiBold) },
-            text = {
+        val canCreate = name.isNotBlank()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("新建自定义合集", color = colors.labelPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -2464,25 +2494,39 @@ fun CollectionsAndFilterSheet(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (name.isNotBlank()) {
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(glassChipBg)
+                        .border(0.7.dp, glassChipBorder, CircleShape)
+                        .clickable { showNewColDialog = false }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(if (canCreate) colors.accentBlue else colors.accentBlue.copy(alpha = 0.35f))
+                        .clickable(enabled = canCreate) {
                             onCreateCollection(name.trim())
                             showNewColDialog = false
                         }
-                    }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("创建", color = colors.accentBlue, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNewColDialog = false }) {
-                    Text("取消", color = colors.labelSecondary)
+                    Text("创建", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-        )
+        }
     }
 }
 

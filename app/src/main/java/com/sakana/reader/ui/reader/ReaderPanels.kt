@@ -92,11 +92,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.AppleSlimSlider
-import com.sakana.reader.ui.components.LiquidGlassBottomSheet
+import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
 import com.sakana.reader.ui.components.LiquidGlassMorphCard
 import com.sakana.reader.ui.components.LiquidGlassSegmentedControl
 import com.sakana.reader.ui.components.rememberApplePressScale
+import com.sakana.reader.ui.components.toAnchorBoundsPx
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -122,6 +124,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
@@ -178,8 +182,8 @@ fun SelectionAnnotationGlassBar(
     backdrop: Backdrop?,
     customColors: List<CustomHighlightColor> = emptyList(),
     onHighlight: (ResolvedHighlightStyle) -> Unit,
-    onAddCustomColor: () -> Unit = {},
-    onSearchInBook: () -> Unit,
+    onAddCustomColor: (AnchorBoundsPx?) -> Unit = {},
+    onSearchInBook: (AnchorBoundsPx?) -> Unit,
     onAddNote: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
@@ -188,6 +192,8 @@ fun SelectionAnnotationGlassBar(
 ) {
     val colors = ReaderTheme.colors
     val styles = remember(customColors) { allHighlightStyles(customColors) }
+    var addColorCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var searchBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val rainbowRing = remember {
         Brush.sweepGradient(
             listOf(
@@ -240,10 +246,11 @@ fun SelectionAnnotationGlassBar(
                     Box(
                         modifier = Modifier
                             .size(28.dp)
+                            .onGloballyPositioned { addColorCoords = it }
                             .clip(CircleShape)
                             .background(colors.elevatedSurface)
                             .border(1.6.dp, rainbowRing, CircleShape)
-                            .clickable(onClick = onAddCustomColor),
+                            .clickable { onAddCustomColor(addColorCoords.toAnchorBoundsPx()) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -266,7 +273,12 @@ fun SelectionAnnotationGlassBar(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MiniGlassAction(Icons.Rounded.Search, "查询", onSearchInBook)
+                MiniGlassAction(
+                    icon = Icons.Rounded.Search,
+                    label = "查询",
+                    onClick = { onSearchInBook(searchBtnCoords.toAnchorBoundsPx()) },
+                    modifier = Modifier.onGloballyPositioned { searchBtnCoords = it }
+                )
                 MiniGlassAction(Icons.Rounded.EditNote, "笔记", onAddNote)
                 MiniGlassAction(Icons.Rounded.ContentCopy, "复制", onCopy)
                 MiniGlassAction(Icons.Rounded.Share, "分享", onShare)
@@ -340,10 +352,11 @@ private fun MiniGlassAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = ReaderTheme.colors
     Row(
-        modifier = Modifier
+        modifier = modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 5.dp, vertical = 4.dp),
@@ -383,13 +396,13 @@ fun ReaderMorphGlassControl(
     onChangeStage: (ReaderMenuStage) -> Unit,
     onToggleLineGuide: () -> Unit,
     onShareBook: () -> Unit,
-    onOpenToc: () -> Unit,
-    onOpenSearch: () -> Unit,
+    onOpenToc: (AnchorBoundsPx?) -> Unit,
+    onOpenSearch: (AnchorBoundsPx?) -> Unit,
     onApplyPreset: (ReaderPresetTheme) -> Unit,
     onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onImportFont: () -> Unit,
-    onOpenTapZoneEditor: () -> Unit = {},
-    onOpenHighlightColorEditor: () -> Unit = {},
+    onOpenTapZoneEditor: (AnchorBoundsPx?) -> Unit = {},
+    onOpenHighlightColorEditor: (AnchorBoundsPx?) -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -703,13 +716,13 @@ fun ReaderMorphGlassControl(
                                 onChangeStage(ReaderMenuStage.BUTTON)
                                 onShareBook()
                             },
-                            onOpenToc = {
+                            onOpenToc = { anchor ->
                                 onChangeStage(ReaderMenuStage.BUTTON)
-                                onOpenToc()
+                                onOpenToc(anchor)
                             },
-                            onOpenSearch = {
+                            onOpenSearch = { anchor ->
                                 onChangeStage(ReaderMenuStage.BUTTON)
-                                onOpenSearch()
+                                onOpenSearch(anchor)
                             },
                             onOpenThemeSettings = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -926,8 +939,8 @@ private fun ReaderQuickActionPopoverContent(
     lineGuideEnabled: Boolean,
     onToggleLineGuide: () -> Unit,
     onShareBook: () -> Unit,
-    onOpenToc: () -> Unit,
-    onOpenSearch: () -> Unit,
+    onOpenToc: (AnchorBoundsPx?) -> Unit,
+    onOpenSearch: (AnchorBoundsPx?) -> Unit,
     onOpenThemeSettings: () -> Unit,
 ) {
     val colors = ReaderTheme.colors
@@ -984,10 +997,13 @@ private fun ReaderQuickActionPopoverContent(
         )
 
         // Vertical Action List (目录 / 在图书中搜索 / 大小 主题与设置)
+        var tocRowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        var searchRowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
         Column(modifier = Modifier.fillMaxWidth()) {
             QuickPopoverListRow(
                 label = "目录",
-                onClick = onOpenToc,
+                onClick = { onOpenToc(tocRowCoords.toAnchorBoundsPx()) },
+                modifier = Modifier.onGloballyPositioned { tocRowCoords = it },
                 leading = {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.FormatListBulleted,
@@ -999,7 +1015,8 @@ private fun ReaderQuickActionPopoverContent(
             )
             QuickPopoverListRow(
                 label = "在图书中搜索",
-                onClick = onOpenSearch,
+                onClick = { onOpenSearch(searchRowCoords.toAnchorBoundsPx()) },
+                modifier = Modifier.onGloballyPositioned { searchRowCoords = it },
                 leading = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -1073,13 +1090,14 @@ private fun QuickPopoverTile(
 private fun QuickPopoverListRow(
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     leading: @Composable () -> Unit,
 ) {
     val colors = ReaderTheme.colors
     val interaction = remember { MutableInteractionSource() }
     val scale = rememberApplePressScale(interaction, pressedScale = 0.97f)
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(47.dp)
             .graphicsLayer {
@@ -1549,8 +1567,8 @@ private fun ReaderCustomizeCardContent(
     onApplyPreset: (ReaderPresetTheme) -> Unit,
     onUpdateSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onImportFont: () -> Unit,
-    onOpenTapZoneEditor: () -> Unit = {},
-    onOpenHighlightColorEditor: () -> Unit = {},
+    onOpenTapZoneEditor: (AnchorBoundsPx?) -> Unit = {},
+    onOpenHighlightColorEditor: (AnchorBoundsPx?) -> Unit = {},
     onShowMessage: (String) -> Unit,
 ) {
     val colors = ReaderTheme.colors
@@ -1813,6 +1831,8 @@ private fun ReaderCustomizeCardContent(
             }
 
             // Customizable 9-Zone Tap Grid + Volume Key Page Turning
+            var tapZoneArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            var highlightArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1823,7 +1843,7 @@ private fun ReaderCustomizeCardContent(
                         if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
                         RoundedCornerShape(12.dp)
                     )
-                    .clickable(onClick = onOpenTapZoneEditor)
+                    .clickable { onOpenTapZoneEditor(tapZoneArrowCoords.toAnchorBoundsPx()) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1862,7 +1882,9 @@ private fun ReaderCustomizeCardContent(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                         tint = colors.labelTertiary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier
+                            .size(18.dp)
+                            .onGloballyPositioned { tapZoneArrowCoords = it }
                     )
                 }
             }
@@ -1895,7 +1917,7 @@ private fun ReaderCustomizeCardContent(
                         if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
                         RoundedCornerShape(12.dp)
                     )
-                    .clickable(onClick = onOpenHighlightColorEditor)
+                    .clickable { onOpenHighlightColorEditor(highlightArrowCoords.toAnchorBoundsPx()) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1934,7 +1956,9 @@ private fun ReaderCustomizeCardContent(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                         tint = colors.labelTertiary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier
+                            .size(18.dp)
+                            .onGloballyPositioned { highlightArrowCoords = it }
                     )
                 }
             }
@@ -2088,7 +2112,7 @@ fun ReaderTocAndAnnotationsSheet(
     bookmarks: List<BookmarkEntity>,
     customColors: List<CustomHighlightColor> = emptyList(),
     initialTab: Int = 0,
-    expandOrigin: TransformOrigin = TransformOrigin(0.88f, 0.92f),
+    anchorBounds: AnchorBoundsPx? = null,
     onDismiss: () -> Unit,
     onSelectChapter: (Int) -> Unit,
     onSelectTocEntry: ((EpubTocEntry) -> Unit)? = null,
@@ -2127,11 +2151,15 @@ fun ReaderTocAndAnnotationsSheet(
         else displayToc.indexOfLast { it.chapterIndex <= currentChapterIndex }.coerceAtLeast(0)
     }
 
-    LiquidGlassBottomSheet(
+    LiquidGlassAnchoredMorphPopover(
         visible = visible,
+        anchorBounds = anchorBounds,
         backdrop = backdrop,
+        expandedWidth = 364.dp,
+        expandedHeight = 568.dp,
+        expandedCornerRadius = 30.dp,
+        preferHorizontalCenter = true,
         onDismiss = onDismiss,
-        expandOrigin = expandOrigin,
     ) {
         var activeTab by remember(initialTab) { mutableIntStateOf(initialTab) }
         var colorFilterKey by remember { mutableStateOf<String?>(null) }
@@ -2170,10 +2198,8 @@ fun ReaderTocAndAnnotationsSheet(
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(520.dp)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 18.dp)
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2189,11 +2215,19 @@ fun ReaderTocAndAnnotationsSheet(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                if (activeTab == 1 && annotations.isNotEmpty()) {
-                    TextButton(onClick = onExportAnnotations) {
-                        Icon(Icons.Rounded.Share, null, tint = colors.accentBlue, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("导出", color = colors.accentBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (activeTab == 1 && annotations.isNotEmpty()) {
+                        TextButton(onClick = onExportAnnotations) {
+                            Icon(Icons.Rounded.Share, null, tint = colors.accentBlue, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("导出", color = colors.accentBlue, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Close, "关闭", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -2478,6 +2512,7 @@ fun ReaderSearchSheet(
     isSearching: Boolean,
     results: List<BookSearchMatch>,
     recentQueries: List<String>,
+    anchorBounds: AnchorBoundsPx? = null,
     onQueryChange: (String) -> Unit,
     onCommitQuery: (String) -> Unit,
     onClearRecentQueries: () -> Unit,
@@ -2523,21 +2558,23 @@ fun ReaderSearchSheet(
         displayedResults.map { it.chapterIndex }.distinct().size
     }
 
-    LiquidGlassBottomSheet(
+    LiquidGlassAnchoredMorphPopover(
         visible = visible,
+        anchorBounds = anchorBounds,
         backdrop = backdrop,
+        expandedWidth = 364.dp,
+        expandedHeight = 548.dp,
+        expandedCornerRadius = 30.dp,
+        preferHorizontalCenter = true,
         onDismiss = {
             keyboardController?.hide()
             onDismiss()
         },
-        expandOrigin = TransformOrigin(0.88f, 0.92f),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(510.dp)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
             // Header row: Title + book context subtitle + translucent close button
             Row(
@@ -3413,6 +3450,7 @@ fun TapZoneEditorSheet(
     visible: Boolean,
     backdrop: Backdrop?,
     zones: List<TapZoneAction>,
+    anchorBounds: AnchorBoundsPx? = null,
     onUpdateZones: (List<TapZoneAction>) -> Unit,
     onDismiss: () -> Unit,
     onShowMessage: (String) -> Unit = {},
@@ -3425,17 +3463,21 @@ fun TapZoneEditorSheet(
     }
     var hintMessage by remember(visible) { mutableStateOf<String?>(null) }
 
-    LiquidGlassBottomSheet(
+    LiquidGlassAnchoredMorphPopover(
         visible = visible,
+        anchorBounds = anchorBounds,
         backdrop = backdrop,
+        expandedWidth = 356.dp,
+        expandedHeight = 568.dp,
+        expandedCornerRadius = 30.dp,
+        preferHorizontalCenter = true,
         onDismiss = onDismiss,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 18.dp),
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Header
@@ -3444,7 +3486,7 @@ fun TapZoneEditorSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "自定义点击翻页区域",
                         color = colors.labelPrimary,
@@ -3454,26 +3496,34 @@ fun TapZoneEditorSheet(
                     Text(
                         text = "轻点任意格子循环切换：上页 → 下页 → 菜单 → 无操作",
                         color = colors.labelSecondary,
-                        fontSize = 12.sp
+                        fontSize = 11.5.sp
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (colors.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.06f))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            hintMessage = null
-                            onUpdateZones(TapZonePreset.CLASSIC.zones)
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "重置",
-                        color = colors.accentBlue,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (colors.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.06f))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                hintMessage = null
+                                onUpdateZones(TapZonePreset.CLASSIC.zones)
+                            }
+                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "重置",
+                            color = colors.accentBlue,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.Close, "关闭", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
 
@@ -3936,6 +3986,7 @@ fun CustomHighlightColorEditorSheet(
     visible: Boolean,
     backdrop: Backdrop?,
     customColors: List<CustomHighlightColor>,
+    anchorBounds: AnchorBoundsPx? = null,
     confirmLabel: String = "保存颜色",
     previewBgColor: Color? = null,
     previewTextColor: Color? = null,
@@ -3990,18 +4041,21 @@ fun CustomHighlightColorEditorSheet(
         String.format("#%06X", argb and 0xFFFFFF)
     }
 
-    LiquidGlassBottomSheet(
+    LiquidGlassAnchoredMorphPopover(
         visible = visible,
+        anchorBounds = anchorBounds,
         backdrop = backdrop,
+        expandedWidth = 356.dp,
+        expandedHeight = 610.dp,
+        expandedCornerRadius = 30.dp,
+        preferHorizontalCenter = true,
         onDismiss = onDismiss,
-        expandOrigin = TransformOrigin(0.5f, 0.94f),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 22.dp),
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header

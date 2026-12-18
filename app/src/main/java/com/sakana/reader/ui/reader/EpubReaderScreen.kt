@@ -136,6 +136,7 @@ import com.sakana.reader.data.model.TapZoneAction
 import com.sakana.reader.data.model.resolveHighlightStyle
 import com.sakana.reader.data.repository.BookRepository
 import com.sakana.reader.engine.EpubEngine
+import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.AppleSlimSlider
 import com.sakana.reader.ui.components.LiquidGlassCircleButton
 import com.sakana.reader.ui.components.LiquidGlassSurface
@@ -284,10 +285,14 @@ fun EpubReaderScreen(
     var showChrome by remember { mutableStateOf(false) }
     var menuStage by remember { mutableStateOf(ReaderMenuStage.BUTTON) }
     var showTocSheet by remember { mutableStateOf(false) }
+    var tocSheetAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var tocInitialTab by remember { mutableIntStateOf(0) }
     var showSearchSheet by remember { mutableStateOf(false) }
+    var searchSheetAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showTapZoneSheet by remember { mutableStateOf(false) }
+    var tapZoneAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showHighlightColorSheet by remember { mutableStateOf(false) }
+    var highlightColorAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var pendingCustomHighlightSelection by remember { mutableStateOf<Pair<String, String>?>(null) }
     var bookmarkToastText by remember { mutableStateOf<String?>(null) }
     var bookmarkToastNonce by remember { mutableIntStateOf(0) }
@@ -2017,13 +2022,15 @@ fun EpubReaderScreen(
                             }
                         }
                     },
-                    onAddCustomColor = {
+                    onAddCustomColor = { anchor ->
+                        highlightColorAnchor = anchor
                         consumeActiveSelection { exactText, exactLocator ->
                             pendingCustomHighlightSelection = exactText to exactLocator
                             showHighlightColorSheet = true
                         }
                     },
-                    onSearchInBook = {
+                    onSearchInBook = { anchor ->
+                        searchSheetAnchor = anchor
                         consumeActiveSelection { exactText, _ ->
                             val kw = exactText.trim().replace(Regex("\\s+"), " ").take(48)
                             if (kw.isNotEmpty()) {
@@ -2562,24 +2569,28 @@ fun EpubReaderScreen(
                         "正在阅读《${book.title}》$chapterLabel（进度 $overallProgressPercent%）"
                     )
                 },
-                onOpenToc = {
+                onOpenToc = { anchor ->
+                    tocSheetAnchor = anchor
                     tocInitialTab = 0
                     showChrome = false
                     showTocSheet = true
                 },
-                onOpenSearch = {
+                onOpenSearch = { anchor ->
+                    searchSheetAnchor = anchor
                     showChrome = false
                     showSearchSheet = true
                 },
                 onApplyPreset = onApplyPreset,
                 onUpdateSettings = onUpdateSettings,
                 onImportFont = onImportFont,
-                onOpenTapZoneEditor = {
+                onOpenTapZoneEditor = { anchor ->
+                    tapZoneAnchor = anchor
                     menuStage = ReaderMenuStage.BUTTON
                     showChrome = false
                     showTapZoneSheet = true
                 },
-                onOpenHighlightColorEditor = {
+                onOpenHighlightColorEditor = { anchor ->
+                    highlightColorAnchor = anchor
                     menuStage = ReaderMenuStage.BUTTON
                     showChrome = false
                     pendingCustomHighlightSelection = null
@@ -2600,6 +2611,7 @@ fun EpubReaderScreen(
                 bookmarks = bookmarks,
                 customColors = settings.customHighlightColors,
                 initialTab = tocInitialTab,
+                anchorBounds = tocSheetAnchor,
                 onDismiss = { showTocSheet = false },
                 onSelectChapter = { idx ->
                     saveJumpOrigin()
@@ -2674,6 +2686,7 @@ fun EpubReaderScreen(
                 isSearching = isSearching,
                 results = searchResults,
                 recentQueries = recentSearchQueries,
+                anchorBounds = searchSheetAnchor,
                 onQueryChange = { searchQuery = it },
                 onCommitQuery = { term ->
                     val cleaned = term.trim()
@@ -2699,6 +2712,7 @@ fun EpubReaderScreen(
                 visible = showTapZoneSheet,
                 backdrop = activeChromeBackdrop,
                 zones = settings.tapZones,
+                anchorBounds = tapZoneAnchor,
                 onUpdateZones = { nextZones ->
                     onUpdateSettings { it.copy(tapZones = nextZones) }
                 },
@@ -2710,6 +2724,7 @@ fun EpubReaderScreen(
                 visible = showHighlightColorSheet,
                 backdrop = activeChromeBackdrop,
                 customColors = settings.customHighlightColors,
+                anchorBounds = highlightColorAnchor,
                 confirmLabel = if (pendingCustomHighlightSelection != null) "保存并高亮" else "保存颜色",
                 previewBgColor = settings.presetTheme.bgColor(resolvedDark),
                 previewTextColor = settings.presetTheme.textColor(resolvedDark),

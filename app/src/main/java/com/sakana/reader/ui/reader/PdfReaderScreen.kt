@@ -64,6 +64,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Draw
@@ -109,6 +110,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -145,12 +148,14 @@ import com.sakana.reader.engine.PdfEngine
 import com.sakana.reader.engine.PdfOutlineEntry
 import com.sakana.reader.engine.PdfRectLocator
 import com.sakana.reader.engine.PdfRenderedPage
+import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.AppleSlimSlider
-import com.sakana.reader.ui.components.LiquidGlassBottomSheet
+import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
 import com.sakana.reader.ui.components.LiquidGlassCircleButton
 import com.sakana.reader.ui.components.LiquidGlassSegmentedControl
 import com.sakana.reader.ui.components.LiquidGlassSurface
 import com.sakana.reader.ui.components.sharePlainText
+import com.sakana.reader.ui.components.toAnchorBoundsPx
 import com.sakana.reader.ui.theme.AndroidReaderTheme
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.delay
@@ -212,8 +217,11 @@ fun PdfReaderScreen(
     }
     var isExporting by remember { mutableStateOf(false) }
     var showOverviewSheet by remember { mutableStateOf(false) }
+    var overviewSheetAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showAnnotationsSheet by remember { mutableStateOf(false) }
+    var annotationsSheetAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showHighlightColorSheet by remember { mutableStateOf(false) }
+    var highlightColorAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
 
     fun upsertCustomHighlightColor(custom: CustomHighlightColor) {
         onUpdateSettings { cur ->
@@ -1211,13 +1219,18 @@ fun PdfReaderScreen(
                                                         onClick = { activeHighlightColorKey = st.storageKey }
                                                     )
                                                 }
+                                                var pdfAddColorCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                                                 Box(
                                                     modifier = Modifier
                                                         .size(25.dp)
+                                                        .onGloballyPositioned { pdfAddColorCoords = it }
                                                         .clip(CircleShape)
                                                         .background(colors.elevatedSurface)
                                                         .border(1.5.dp, rainbowRing, CircleShape)
-                                                        .clickable { showHighlightColorSheet = true },
+                                                        .clickable {
+                                                            highlightColorAnchor = pdfAddColorCoords.toAnchorBoundsPx()
+                                                            showHighlightColorSheet = true
+                                                        },
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
@@ -1290,6 +1303,9 @@ fun PdfReaderScreen(
                                         )
                                     }
 
+                                    var overviewBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                                    var annotationsBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                                    var pageBadgeCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1298,19 +1314,25 @@ fun PdfReaderScreen(
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             IconButton(
                                                 onClick = {
+                                                    overviewSheetAnchor = overviewBtnCoords.toAnchorBoundsPx()
                                                     showChrome = false
                                                     showOverviewSheet = true
                                                 },
-                                                modifier = Modifier.size(36.dp)
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .onGloballyPositioned { overviewBtnCoords = it }
                                             ) {
                                                 Icon(Icons.Rounded.GridView, "页面缩略图", tint = colors.labelPrimary, modifier = Modifier.size(20.dp))
                                             }
                                             IconButton(
                                                 onClick = {
+                                                    annotationsSheetAnchor = annotationsBtnCoords.toAnchorBoundsPx()
                                                     showChrome = false
                                                     showAnnotationsSheet = true
                                                 },
-                                                modifier = Modifier.size(36.dp)
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .onGloballyPositioned { annotationsBtnCoords = it }
                                             ) {
                                                 Icon(Icons.AutoMirrored.Rounded.FormatListBulleted, "目录与批注", tint = colors.labelPrimary, modifier = Modifier.size(20.dp))
                                             }
@@ -1330,8 +1352,10 @@ fun PdfReaderScreen(
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 modifier = Modifier
+                                                    .onGloballyPositioned { pageBadgeCoords = it }
                                                     .clip(CircleShape)
                                                     .clickable {
+                                                        overviewSheetAnchor = pageBadgeCoords.toAnchorBoundsPx()
                                                         showChrome = false
                                                         showOverviewSheet = true
                                                     }
@@ -1354,11 +1378,15 @@ fun PdfReaderScreen(
             }
 
             // Upgraded Liquid Glass PDF Page Overview Sheet with REAL lazy thumbnails + auto-scroll + page jump!
-            LiquidGlassBottomSheet(
+            LiquidGlassAnchoredMorphPopover(
                 visible = showOverviewSheet,
+                anchorBounds = overviewSheetAnchor,
                 backdrop = pdfBackdrop,
+                expandedWidth = 364.dp,
+                expandedHeight = 560.dp,
+                expandedCornerRadius = 30.dp,
+                preferHorizontalCenter = true,
                 onDismiss = { showOverviewSheet = false },
-                expandOrigin = TransformOrigin(0.11f, 0.94f),
             ) {
                 val glassTileBg = if (colors.isDark) Color.White.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.56f)
                 val glassTileBorder = if (colors.isDark) Color.White.copy(alpha = 0.085f) else Color.Black.copy(alpha = 0.06f)
@@ -1373,10 +1401,8 @@ fun PdfReaderScreen(
 
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(520.dp)
-                        .padding(horizontal = 18.dp)
-                        .padding(bottom = 18.dp),
+                        .fillMaxSize()
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -1384,15 +1410,23 @@ fun PdfReaderScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("页面总览 ($totalPages 页)", color = colors.labelPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        // Quick Jump to Page Number
+                        Text(
+                            text = "页面总览 ($totalPages 页)",
+                            color = colors.labelPrimary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        // Quick Jump to Page Number + Close
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .width(66.dp)
+                                    .width(58.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(glassTileBg)
                                     .border(0.7.dp, glassTileBorder, RoundedCornerShape(10.dp))
@@ -1436,9 +1470,15 @@ fun PdfReaderScreen(
                                             onShowMessage("请输入 1 ~ $totalPages 之间的页码")
                                         }
                                     }
-                                    .padding(horizontal = 11.dp, vertical = 6.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text("跳转", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            IconButton(
+                                onClick = { showOverviewSheet = false },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, "关闭", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1497,7 +1537,7 @@ fun PdfReaderScreen(
                 bookmarks = bookmarks,
                 customColors = settings.customHighlightColors,
                 initialTab = if (tocEntries.isNotEmpty()) 0 else 1,
-                expandOrigin = TransformOrigin(0.24f, 0.94f),
+                anchorBounds = annotationsSheetAnchor,
                 onDismiss = { showAnnotationsSheet = false },
                 onSelectChapter = { jumpToPage(it) },
                 onSelectTocEntry = { jumpToPage(it.chapterIndex) },
@@ -1521,6 +1561,7 @@ fun PdfReaderScreen(
                 visible = showHighlightColorSheet,
                 backdrop = pdfBackdrop,
                 customColors = settings.customHighlightColors,
+                anchorBounds = highlightColorAnchor,
                 confirmLabel = "保存并使用",
                 onSaveColor = { custom ->
                     upsertCustomHighlightColor(custom)

@@ -2,6 +2,7 @@ package com.sakana.reader.ui.sources
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -44,7 +45,6 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,7 +52,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -68,8 +67,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -87,7 +87,7 @@ import com.sakana.reader.engine.OnlineBookDetail
 import com.sakana.reader.engine.OnlineBookSearchResult
 import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
-import com.sakana.reader.ui.components.LiquidGlassBottomSheet
+import com.sakana.reader.ui.components.toAnchorBoundsPx
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -129,6 +129,12 @@ fun BookSourceManagerSheet(
     var importStatusError by remember { mutableStateOf(false) }
     var filterQuery by remember { mutableStateOf("") }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var clearConfirmAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
+    var clearBtnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    BackHandler(enabled = showClearConfirm) {
+        showClearConfirm = false
+    }
 
     val enabledCount = remember(sources) { sources.count { it.enabled && it.bookSourceType == 0 } }
     val jsCount = remember(sources) { sources.count { it.hasJsRules } }
@@ -156,6 +162,7 @@ fun BookSourceManagerSheet(
         expandedWidth = 352.dp,
         expandedHeight = 580.dp,
         expandedCornerRadius = 28.dp,
+        preferHorizontalCenter = true,
         onDismiss = onDismiss,
     ) {
         Column(
@@ -481,7 +488,16 @@ fun BookSourceManagerSheet(
                     if (jsCount > 0) {
                         MiniChipAction("停用含 JS 源", Color(0xFFD97706), glassCardBg, glassCardBorder) { onDisableJsSources() }
                     }
-                    MiniChipAction("清空全部", colors.destructiveRed, glassCardBg, glassCardBorder) { showClearConfirm = true }
+                    MiniChipAction(
+                        label = "清空全部",
+                        textColor = colors.destructiveRed,
+                        bgColor = glassCardBg,
+                        borderColor = glassCardBorder,
+                        modifier = Modifier.onGloballyPositioned { clearBtnCoords = it }
+                    ) {
+                        clearConfirmAnchor = clearBtnCoords.toAnchorBoundsPx()
+                        showClearConfirm = true
+                    }
                 }
             }
 
@@ -617,26 +633,62 @@ fun BookSourceManagerSheet(
         }
     }
 
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            containerColor = colors.cardSurface,
-            title = { Text("清空全部书源", color = colors.labelPrimary, fontWeight = FontWeight.Bold) },
-            text = { Text("确定要删除已导入的 ${sources.size} 条网络书源吗？已打包入库的离线 EPUB 不会受影响。", color = colors.labelSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showClearConfirm = false
-                    onDeleteAllSources()
-                }) {
-                    Text("清空", color = colors.destructiveRed, fontWeight = FontWeight.SemiBold)
+    LiquidGlassAnchoredMorphPopover(
+        visible = showClearConfirm && visible,
+        anchorBounds = clearConfirmAnchor,
+        backdrop = backdrop,
+        expandedWidth = 296.dp,
+        expandedHeight = 186.dp,
+        expandedCornerRadius = 26.dp,
+        onDismiss = { showClearConfirm = false },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("清空全部书源", color = colors.labelPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "确定要删除已导入的 ${sources.size} 条网络书源吗？已打包入库的离线 EPUB 不会受影响。",
+                    color = colors.labelSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.5.sp
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(glassCardBg)
+                        .border(0.7.dp, glassCardBorder, CircleShape)
+                        .clickable { showClearConfirm = false }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("取消", color = colors.labelPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) {
-                    Text("取消", color = colors.labelSecondary)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(colors.destructiveRed)
+                        .clickable {
+                            showClearConfirm = false
+                            onDeleteAllSources()
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("清空", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-        )
+        }
     }
 }
 
@@ -647,6 +699,7 @@ fun BookSourceManagerSheet(
 fun OnlineBookDetailSheet(
     visible: Boolean,
     hit: OnlineBookSearchResult?,
+    anchorBounds: AnchorBoundsPx? = null,
     backdrop: Backdrop?,
     repo: BookRepository,
     onBookPackaged: (BookEntity) -> Unit,
@@ -715,16 +768,25 @@ fun OnlineBookDetailSheet(
         }
     }
 
-    LiquidGlassBottomSheet(
+    var displayedHit by remember { mutableStateOf(hit) }
+    if (hit != null) {
+        displayedHit = hit
+    }
+
+    LiquidGlassAnchoredMorphPopover(
         visible = visible && hit != null,
+        anchorBounds = anchorBounds,
         backdrop = backdrop,
+        expandedWidth = 360.dp,
+        expandedHeight = 608.dp,
+        expandedCornerRadius = 30.dp,
+        preferHorizontalCenter = true,
         onDismiss = {
             downloadJob?.cancel()
             onDismiss()
         },
-        expandOrigin = TransformOrigin(0.5f, 0.90f),
     ) {
-        val currentHit = hit ?: return@LiquidGlassBottomSheet
+        val currentHit = displayedHit ?: return@LiquidGlassAnchoredMorphPopover
         val totalChapters = detail?.chapters?.size ?: 0
         val parsedStart = (rangeStartText.toIntOrNull() ?: 1).coerceIn(1, totalChapters.coerceAtLeast(1))
         val parsedEnd = (rangeEndText.toIntOrNull() ?: totalChapters.coerceAtLeast(1))
@@ -733,10 +795,8 @@ fun OnlineBookDetailSheet(
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(610.dp)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 18.dp),
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Top bar
@@ -1269,10 +1329,11 @@ private fun MiniChipAction(
     textColor: Color,
     bgColor: Color,
     borderColor: Color,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(CircleShape)
             .background(bgColor)
             .border(0.7.dp, borderColor, CircleShape)

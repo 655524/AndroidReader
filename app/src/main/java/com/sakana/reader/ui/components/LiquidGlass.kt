@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -69,10 +70,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -81,19 +87,28 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.tan
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.drawPlainBackdrop
@@ -2404,10 +2419,27 @@ data class AnchorBoundsPx(
 )
 
 /**
+ * Safely captures the live root-window bounds of any trigger button or chevron arrow (`>`)
+ * right at tap time so scrollable/animated parent menus always report exact current coordinates.
+ */
+fun LayoutCoordinates?.toAnchorBoundsPx(): AnchorBoundsPx? {
+    val coords = this?.takeIf { it.isAttached } ?: return null
+    val rect = coords.boundsInRoot()
+    if (rect.width <= 0.5f || rect.height <= 0.5f) return null
+    return AnchorBoundsPx(
+        left = rect.left,
+        top = rect.top,
+        width = rect.width,
+        height = rect.height,
+    )
+}
+
+/**
  * High-FPS (120Hz) iOS 26 Anchored Liquid Glass Morph Popover:
  * Mounts once at final layout size with static AGSL RenderEffect/Highlight/InnerShadow layers,
- * and drives the entire elastic bloom-out / collapse-back directly from the tapped button's exact
- * root-window center via GPU-only `layerBlock` (0 recompositions, 0 relayouts, 0 shader rebuilds!).
+ * and drives the entire elastic bloom-out / collapse-back directly from the tapped button's or
+ * chevron arrow's exact root-window center via GPU-only `layerBlock` (0 recompositions, 0 relayouts,
+ * 0 shader rebuilds!).
  */
 @Composable
 fun LiquidGlassAnchoredMorphPopover(
@@ -2419,6 +2451,9 @@ fun LiquidGlassAnchoredMorphPopover(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     expandedCornerRadius: Dp = 28.dp,
+    preferHorizontalCenter: Boolean = false,
+    preferVerticalCenter: Boolean = false,
+    dismissOnOutsideTap: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = ReaderTheme.colors
@@ -2472,55 +2507,84 @@ fun LiquidGlassAnchoredMorphPopover(
 
     val statusBarTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
     val navBarBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
+    val imeBottomPx = with(density) { WindowInsets.ime.asPaddingValues().calculateBottomPadding().toPx() }
     val popoverShape = remember(expandedCornerRadius) { RoundedCornerShape(expandedCornerRadius) }
     val scrimMaxAlpha = if (colors.isDark) 0.24f else 0.06f
+    var hostOriginX by remember { mutableFloatStateOf(0f) }
+    var hostOriginY by remember { mutableFloatStateOf(0f) }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                val p = coords.positionInRoot()
+                hostOriginX = p.x
+                hostOriginY = p.y
+            }
+    ) {
         val rootWPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val rootHPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val edgePadPx = with(density) { 12.dp.toPx() }
         val topSafePx = statusBarTopPx + with(density) { 8.dp.toPx() }
-        val bottomSafePx = navBarBottomPx + with(density) { 14.dp.toPx() }
+        val bottomSafePx = max(navBarBottomPx, imeBottomPx) + with(density) { 14.dp.toPx() }
 
         val targetWPx = min(with(density) { expandedWidth.toPx() }, rootWPx - edgePadPx * 2f).coerceAtLeast(120f)
         val targetHPx = min(with(density) { expandedHeight.toPx() }, (rootHPx - topSafePx - bottomSafePx).coerceAtLeast(140f))
 
         val fallbackSizePx = with(density) { 36.dp.toPx() }
-        val anchor = latchedAnchor ?: AnchorBoundsPx(
+        val anchor = latchedAnchor?.let { raw ->
+            AnchorBoundsPx(
+                left = raw.left - hostOriginX,
+                top = raw.top - hostOriginY,
+                width = raw.width,
+                height = raw.height,
+            )
+        } ?: AnchorBoundsPx(
             left = rootWPx - with(density) { 56.dp.toPx() },
             top = topSafePx + with(density) { 16.dp.toPx() },
             width = fallbackSizePx,
             height = fallbackSizePx,
         )
-        val aW = anchor.width.coerceIn(with(density) { 26.dp.toPx() }, targetWPx)
-        val aH = anchor.height.coerceIn(with(density) { 26.dp.toPx() }, targetHPx)
-        val aL = anchor.left.coerceIn(edgePadPx, (rootWPx - aW - edgePadPx).coerceAtLeast(edgePadPx))
-        val aT = anchor.top.coerceIn(topSafePx, (rootHPx - aH - bottomSafePx).coerceAtLeast(topSafePx))
-        val anchorCx = aL + aW * 0.5f
-        val anchorCy = aT + aH * 0.5f
+        val rawCx = anchor.left + anchor.width * 0.5f
+        val rawCy = anchor.top + anchor.height * 0.5f
+        val aW = anchor.width.coerceIn(with(density) { 18.dp.toPx() }, targetWPx)
+        val aH = anchor.height.coerceIn(with(density) { 18.dp.toPx() }, targetHPx)
+        val anchorCx = rawCx.coerceIn(edgePadPx + aW * 0.5f, (rootWPx - edgePadPx - aW * 0.5f).coerceAtLeast(edgePadPx))
+        val anchorCy = rawCy.coerceIn(topSafePx + aH * 0.5f, (rootHPx - bottomSafePx - aH * 0.5f).coerceAtLeast(topSafePx))
+        val aL = anchorCx - aW * 0.5f
+        val aT = anchorCy - aH * 0.5f
 
-        // Align popover right edge slightly past the tapped button (exact Video 1 placement!)
-        val rawTargetLeft = aL + aW + with(density) { 10.dp.toPx() } - targetWPx
-        val targetLeft = rawTargetLeft.coerceIn(edgePadPx, (rootWPx - targetWPx - edgePadPx).coerceAtLeast(edgePadPx))
-
-        // Open downward right over/below button if space permits; otherwise flip cleanly upward
-        val spaceBelow = (rootHPx - bottomSafePx) - aT
-        val spaceAbove = (aT + aH) - topSafePx
-        val openDownward = spaceBelow >= targetHPx || spaceBelow >= spaceAbove
-        val verticalNudgePx = with(density) { 2.dp.toPx() }
-        val targetTop = if (openDownward) {
-            (aT - verticalNudgePx).coerceIn(topSafePx, (rootHPx - bottomSafePx - targetHPx).coerceAtLeast(topSafePx))
+        val targetLeft = if (preferHorizontalCenter) {
+            ((rootWPx - targetWPx) * 0.5f).coerceIn(edgePadPx, (rootWPx - targetWPx - edgePadPx).coerceAtLeast(edgePadPx))
         } else {
-            (aT + aH + verticalNudgePx - targetHPx).coerceIn(topSafePx, (rootHPx - bottomSafePx - targetHPx).coerceAtLeast(topSafePx))
+            // Align popover right edge slightly past the tapped button (exact Video 1 placement!)
+            val rawTargetLeft = aL + aW + with(density) { 10.dp.toPx() } - targetWPx
+            rawTargetLeft.coerceIn(edgePadPx, (rootWPx - targetWPx - edgePadPx).coerceAtLeast(edgePadPx))
         }
 
-        // Exact normalized pivot at the tapped button's center + residual clamp offset so frame-0
-        // always sits 100% pixel-centered on the small button even near screen edges!
+        val maxTargetTop = (rootHPx - bottomSafePx - targetHPx).coerceAtLeast(topSafePx)
+        val targetTop = if (preferVerticalCenter) {
+            (topSafePx + ((rootHPx - topSafePx - bottomSafePx) - targetHPx) * 0.5f).coerceIn(topSafePx, maxTargetTop)
+        } else {
+            // Open downward right over/below trigger if space permits; otherwise flip cleanly upward
+            val spaceBelow = (rootHPx - bottomSafePx) - aT
+            val spaceAbove = (aT + aH) - topSafePx
+            val openDownward = spaceBelow >= targetHPx || spaceBelow >= spaceAbove
+            val verticalNudgePx = with(density) { 2.dp.toPx() }
+            if (openDownward) {
+                (aT - verticalNudgePx).coerceIn(topSafePx, maxTargetTop)
+            } else {
+                (aT + aH + verticalNudgePx - targetHPx).coerceIn(topSafePx, maxTargetTop)
+            }
+        }
+
+        // Exact normalized pivot at the tapped button / chevron arrow center + residual clamp offset
+        // so frame-0 always sits 100% pixel-centered on the small trigger even near screen edges!
         val pivotX = ((anchorCx - targetLeft) / targetWPx).coerceIn(0.06f, 0.94f)
         val pivotY = ((anchorCy - targetTop) / targetHPx).coerceIn(0.06f, 0.94f)
         val residualDx = anchorCx - (targetLeft + pivotX * targetWPx)
         val residualDy = anchorCy - (targetTop + pivotY * targetHPx)
-        val startScale = min(aW / targetWPx, aH / targetHPx).coerceIn(0.14f, 0.24f)
+        val startScale = min(aW / targetWPx, aH / targetHPx).coerceIn(0.08f, 0.22f)
 
         val targetWDp = with(density) { targetWPx.toDp() }
         val targetHDp = with(density) { targetHPx.toDp() }
@@ -2540,7 +2604,7 @@ fun LiquidGlassAnchoredMorphPopover(
                         Modifier.clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = onDismiss
+                            onClick = { if (dismissOnOutsideTap) onDismiss() }
                         )
                     } else {
                         Modifier
@@ -2600,4 +2664,120 @@ fun LiquidGlassAnchoredMorphPopover(
             )
         }
     }
+}
+
+/**
+ * Analytically exact Apple iOS G2-continuous smooth rounded rectangle (Squircle):
+ * - C0 position, C1 tangent, and strict G2 curvature continuity (kappa = 0 at straight edges,
+ *   kappa = 1/r at central circular arc joins) matching iOS `CALayerCornerCurve.continuous`.
+ * - Works cleanly with `.clip()`, `.border()`, and `.shadow()` on Android hardware layers.
+ */
+class SquircleShape(
+    private val cornerRadius: Dp,
+    private val cornerSmoothing: Float = 0.65f,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) {
+            return Outline.Rectangle(Rect(0f, 0f, w.coerceAtLeast(0f), h.coerceAtLeast(0f)))
+        }
+        val halfMin = min(w, h) * 0.5f
+        val r = with(density) { cornerRadius.toPx() }.coerceIn(0f, halfMin)
+        if (r <= 0.01f) {
+            return Outline.Rectangle(Rect(0f, 0f, w, h))
+        }
+        val smoothing = cornerSmoothing.coerceIn(0f, 1f)
+        val p = min(r * (1f + smoothing), halfMin)
+        val effectiveSmoothing = ((p / r) - 1f).coerceIn(0f, 1f)
+        if (effectiveSmoothing < 0.005f) {
+            return Outline.Rounded(RoundRect(0f, 0f, w, h, r, r))
+        }
+
+        val alphaRad = (PI * 0.25 * effectiveSmoothing).toFloat()
+        val halfAlpha = alphaRad * 0.5f
+        val alphaDeg = 45f * effectiveSmoothing
+        val betaDeg = 90f * (1f - effectiveSmoothing)
+
+        val sinA = sin(alphaRad)
+        val cosA = cos(alphaRad)
+        val sinHalf = sin(halfAlpha)
+        val cosHalf = cos(halfAlpha)
+        val tanHalf = tan(halfAlpha)
+
+        val dEdge = r * (1f - cosA)
+        val dArc = r * (1f - sinA)
+        val tInt = r * (1f - tanHalf)
+        val g2Delta = (3f * r * sinHalf) / (4f * cosHalf * cosHalf * cosHalf)
+        val t1 = min(tInt + g2Delta, p)
+
+        val path = Path().apply {
+            // Top straight edge -> Top-Right G2 continuous corner
+            moveTo(p, 0f)
+            lineTo(w - p, 0f)
+            cubicTo(w - t1, 0f, w - tInt, 0f, w - dArc, dEdge)
+            if (betaDeg > 0.05f) {
+                arcTo(
+                    rect = Rect(w - 2f * r, 0f, w, 2f * r),
+                    startAngleDegrees = 270f + alphaDeg,
+                    sweepAngleDegrees = betaDeg,
+                    forceMoveTo = false,
+                )
+            }
+            cubicTo(w, tInt, w, t1, w, p)
+
+            // Right straight edge -> Bottom-Right G2 continuous corner
+            lineTo(w, h - p)
+            cubicTo(w, h - t1, w, h - tInt, w - dEdge, h - dArc)
+            if (betaDeg > 0.05f) {
+                arcTo(
+                    rect = Rect(w - 2f * r, h - 2f * r, w, h),
+                    startAngleDegrees = alphaDeg,
+                    sweepAngleDegrees = betaDeg,
+                    forceMoveTo = false,
+                )
+            }
+            cubicTo(w - tInt, h, w - t1, h, w - p, h)
+
+            // Bottom straight edge -> Bottom-Left G2 continuous corner
+            lineTo(p, h)
+            cubicTo(t1, h, tInt, h, dArc, h - dEdge)
+            if (betaDeg > 0.05f) {
+                arcTo(
+                    rect = Rect(0f, h - 2f * r, 2f * r, h),
+                    startAngleDegrees = 90f + alphaDeg,
+                    sweepAngleDegrees = betaDeg,
+                    forceMoveTo = false,
+                )
+            }
+            cubicTo(0f, h - tInt, 0f, h - t1, 0f, h - p)
+
+            // Left straight edge -> Top-Left G2 continuous corner
+            lineTo(0f, p)
+            cubicTo(0f, t1, 0f, tInt, dEdge, dArc)
+            if (betaDeg > 0.05f) {
+                arcTo(
+                    rect = Rect(0f, 0f, 2f * r, 2f * r),
+                    startAngleDegrees = 180f + alphaDeg,
+                    sweepAngleDegrees = betaDeg,
+                    forceMoveTo = false,
+                )
+            }
+            cubicTo(tInt, 0f, t1, 0f, p, 0f)
+            close()
+        }
+        return Outline.Generic(path)
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is SquircleShape) return false
+        return cornerRadius == other.cornerRadius && cornerSmoothing == other.cornerSmoothing
+    }
+
+    override fun hashCode(): Int = 31 * cornerRadius.hashCode() + cornerSmoothing.hashCode()
 }

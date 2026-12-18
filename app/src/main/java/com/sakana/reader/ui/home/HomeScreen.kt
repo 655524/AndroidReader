@@ -63,6 +63,8 @@ import androidx.compose.material3.TextButton
 import com.kyant.backdrop.Backdrop
 import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
+import com.sakana.reader.ui.components.SquircleShape
+import com.sakana.reader.ui.components.toAnchorBoundsPx
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -82,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -575,7 +578,7 @@ private fun ContinueReadingCard(
     var coverBounds by remember { mutableStateOf<BookCoverSnapshotBounds?>(null) }
     var moreAnchor by remember { mutableStateOf(AnchorBoundsPx(0f, 0f, 96f, 96f)) }
     val (cardStart, cardEnd) = rememberAdaptiveCoverCardColors(book, colors.isDark)
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = remember { SquircleShape(cornerRadius = 22.dp, cornerSmoothing = 0.65f) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressScale = rememberApplePressScale(interactionSource, pressedScale = 0.97f)
 
@@ -700,7 +703,7 @@ private fun PreviouslyReadCard(
     val registry = LocalBookCoverBoundsRegistry.current
     var coverBounds by remember { mutableStateOf<BookCoverSnapshotBounds?>(null) }
     var moreAnchor by remember { mutableStateOf(AnchorBoundsPx(0f, 0f, 96f, 96f)) }
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = remember { SquircleShape(cornerRadius = 22.dp, cornerSmoothing = 0.65f) }
     val cardBg by animateColorAsState(
         targetValue = if (colors.isDark) Color(0xFF202024) else Color(0xFFFFFFFF),
         animationSpec = tween(260),
@@ -819,7 +822,7 @@ private fun EmptyPreviouslyReadCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = ReaderTheme.colors
-    val cardShape = RoundedCornerShape(18.dp)
+    val cardShape = remember { SquircleShape(cornerRadius = 22.dp, cornerSmoothing = 0.65f) }
     val cardBg = if (colors.isDark) Color(0xFF202024) else Color(0xFFFFFFFF)
     Row(
         modifier = modifier
@@ -895,12 +898,13 @@ private fun EmptyHomeImportCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = ReaderTheme.colors
+    val cardShape = remember { SquircleShape(cornerRadius = 22.dp, cornerSmoothing = 0.65f) }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
             .background(colors.cardSurface)
-            .border(0.7.dp, colors.divider, RoundedCornerShape(20.dp))
+            .border(0.7.dp, colors.divider, cardShape)
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -1431,10 +1435,10 @@ fun HomeSettingsSheet(
     onDismiss: () -> Unit,
     onChangeAppTheme: (AppearanceMode) -> Unit,
     onUpdateReaderSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
-    onOpenTapZoneEditor: () -> Unit,
-    onOpenHighlightColorEditor: () -> Unit = {},
-    onOpenBookSourceManager: () -> Unit = {},
-    onOpenOnboarding: () -> Unit = {},
+    onOpenTapZoneEditor: (AnchorBoundsPx?) -> Unit,
+    onOpenHighlightColorEditor: (AnchorBoundsPx?) -> Unit = {},
+    onOpenBookSourceManager: (AnchorBoundsPx?) -> Unit = {},
+    onOpenOnboarding: (AnchorBoundsPx?) -> Unit = {},
     onImportBooks: () -> Unit,
     onImportGuide: () -> Unit,
     onImportFont: () -> Unit,
@@ -1484,6 +1488,10 @@ fun HomeSettingsSheet(
             HorizontalDivider(color = glassDivider, thickness = 0.6.dp)
 
             // Reading interaction controls: 9-zone tap editor + volume key paging
+            var tapZoneArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            var highlightArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            var bookSourceArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            var onboardingArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("阅读翻页控制", color = colors.labelSecondary, fontSize = 13.sp)
                 Row(
@@ -1493,8 +1501,9 @@ fun HomeSettingsSheet(
                         .background(glassChipBg)
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
                         .clickable {
+                            val anchor = tapZoneArrowCoords.toAnchorBoundsPx()
                             onDismiss()
-                            onOpenTapZoneEditor()
+                            onOpenTapZoneEditor(anchor)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1534,7 +1543,9 @@ fun HomeSettingsSheet(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
                             tint = colors.labelTertiary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier
+                                .size(18.dp)
+                                .onGloballyPositioned { tapZoneArrowCoords = it }
                         )
                     }
                 }
@@ -1594,8 +1605,9 @@ fun HomeSettingsSheet(
                         .background(glassChipBg)
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
                         .clickable {
+                            val anchor = highlightArrowCoords.toAnchorBoundsPx()
                             onDismiss()
-                            onOpenHighlightColorEditor()
+                            onOpenHighlightColorEditor(anchor)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1635,7 +1647,9 @@ fun HomeSettingsSheet(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = null,
                             tint = colors.labelTertiary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier
+                                .size(18.dp)
+                                .onGloballyPositioned { highlightArrowCoords = it }
                         )
                     }
                 }
@@ -1648,8 +1662,9 @@ fun HomeSettingsSheet(
                         .background(glassChipBg)
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
                         .clickable {
+                            val anchor = bookSourceArrowCoords.toAnchorBoundsPx()
                             onDismiss()
-                            onOpenBookSourceManager()
+                            onOpenBookSourceManager(anchor)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1684,7 +1699,9 @@ fun HomeSettingsSheet(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                         tint = colors.labelTertiary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier
+                            .size(18.dp)
+                            .onGloballyPositioned { bookSourceArrowCoords = it }
                     )
                 }
 
@@ -1696,8 +1713,9 @@ fun HomeSettingsSheet(
                         .background(glassChipBg)
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
                         .clickable {
+                            val anchor = onboardingArrowCoords.toAnchorBoundsPx()
                             onDismiss()
-                            onOpenOnboarding()
+                            onOpenOnboarding(anchor)
                         }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1732,7 +1750,9 @@ fun HomeSettingsSheet(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                         tint = colors.labelTertiary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier
+                            .size(18.dp)
+                            .onGloballyPositioned { onboardingArrowCoords = it }
                     )
                 }
             }

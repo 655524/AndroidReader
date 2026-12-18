@@ -399,11 +399,15 @@ private fun ReaderAppRoot(
     var showHomeSettingsSheet by remember { mutableStateOf(false) }
     var homeSettingsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showTapZoneEditorSheet by remember { mutableStateOf(false) }
+    var tapZoneEditorAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showHighlightColorSheet by remember { mutableStateOf(false) }
+    var highlightColorEditorAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showBookSourceManagerSheet by remember { mutableStateOf(false) }
     var bookSourceManagerAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var selectedOnlineBook by remember { mutableStateOf<OnlineBookSearchResult?>(null) }
+    var onlineBookDetailAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var replayOnboarding by remember { mutableStateOf(false) }
+    var onboardingAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var showLibraryCollectionsSheet by remember { mutableStateOf(false) }
     var collectionsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
 
@@ -833,7 +837,10 @@ private fun ReaderAppRoot(
                                         bookSourceManagerAnchor = anchor
                                         showBookSourceManagerSheet = true
                                     },
-                                    onSelectOnlineBook = { hit -> selectedOnlineBook = hit },
+                                    onSelectOnlineBook = { hit, anchor ->
+                                        onlineBookDetailAnchor = anchor
+                                        selectedOnlineBook = hit
+                                    },
                                 )
                             }
                         }
@@ -878,13 +885,22 @@ private fun ReaderAppRoot(
                         onUpdateReaderSettings = { transform ->
                             scope.launch { viewModel.prefs.updateReaderSettings(transform) }
                         },
-                        onOpenTapZoneEditor = { showTapZoneEditorSheet = true },
-                        onOpenHighlightColorEditor = { showHighlightColorSheet = true },
-                        onOpenBookSourceManager = {
-                            bookSourceManagerAnchor = homeSettingsAnchor
+                        onOpenTapZoneEditor = { anchor ->
+                            tapZoneEditorAnchor = anchor ?: homeSettingsAnchor
+                            showTapZoneEditorSheet = true
+                        },
+                        onOpenHighlightColorEditor = { anchor ->
+                            highlightColorEditorAnchor = anchor ?: homeSettingsAnchor
+                            showHighlightColorSheet = true
+                        },
+                        onOpenBookSourceManager = { anchor ->
+                            bookSourceManagerAnchor = anchor ?: homeSettingsAnchor
                             showBookSourceManagerSheet = true
                         },
-                        onOpenOnboarding = { replayOnboarding = true },
+                        onOpenOnboarding = { anchor ->
+                            onboardingAnchor = anchor ?: homeSettingsAnchor
+                            replayOnboarding = true
+                        },
                         onImportBooks = {
                             showHomeSettingsSheet = false
                             openBookImport()
@@ -901,6 +917,7 @@ private fun ReaderAppRoot(
                         visible = showTapZoneEditorSheet,
                         backdrop = shellBackdrop,
                         zones = readerSettings.tapZones,
+                        anchorBounds = tapZoneEditorAnchor,
                         onUpdateZones = { nextZones ->
                             scope.launch { viewModel.prefs.updateReaderSettings { it.copy(tapZones = nextZones) } }
                         },
@@ -912,6 +929,7 @@ private fun ReaderAppRoot(
                         visible = showHighlightColorSheet,
                         backdrop = shellBackdrop,
                         customColors = readerSettings.customHighlightColors,
+                        anchorBounds = highlightColorEditorAnchor,
                         confirmLabel = "保存颜色",
                         onSaveColor = { custom ->
                             scope.launch {
@@ -953,6 +971,7 @@ private fun ReaderAppRoot(
                     OnlineBookDetailSheet(
                         visible = selectedOnlineBook != null,
                         hit = selectedOnlineBook,
+                        anchorBounds = onlineBookDetailAnchor,
                         backdrop = shellBackdrop,
                         repo = viewModel.repo,
                         onBookPackaged = { book ->
@@ -973,6 +992,7 @@ private fun ReaderAppRoot(
                         visible = showOnboarding,
                         backdrop = shellBackdrop,
                         hasBooksInLibrary = allBooks.isNotEmpty(),
+                        anchorBounds = onboardingAnchor,
                         onFinish = {
                             replayOnboarding = false
                             viewModel.completeOnboarding()

@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -84,6 +85,7 @@ import com.sakana.reader.ui.components.LiquidGlassCircleButton
 import com.sakana.reader.ui.components.LiquidGlassSegmentedControl
 import com.sakana.reader.ui.components.LocalBookCoverBoundsRegistry
 import com.sakana.reader.ui.components.LocalStableStatusBarTop
+import com.sakana.reader.ui.components.toAnchorBoundsPx
 import com.sakana.reader.ui.sources.OnlineCoverThumbnail
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.CancellationException
@@ -108,7 +110,7 @@ fun SearchScreen(
     onOpenBook: (BookEntity) -> Unit,
     onBookMoreClick: (BookEntity, AnchorBoundsPx) -> Unit,
     onOpenBookSourceManager: (AnchorBoundsPx?) -> Unit = {},
-    onSelectOnlineBook: (OnlineBookSearchResult) -> Unit = {},
+    onSelectOnlineBook: (OnlineBookSearchResult, AnchorBoundsPx?) -> Unit = { _, _ -> },
 ) {
     val colors = ReaderTheme.colors
     val scope = rememberCoroutineScope()
@@ -697,11 +699,12 @@ fun SearchScreen(
                             contentPadding = PaddingValues(top = 4.dp, bottom = 128.dp)
                         ) {
                             items(onlineResults, key = { "${it.sourceUrl}|${it.bookUrl}" }) { hit ->
+                                var arrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                                 Column(modifier = Modifier.animateItem()) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onSelectOnlineBook(hit) }
+                                            .clickable { onSelectOnlineBook(hit, arrowCoords.toAnchorBoundsPx()) }
                                             .padding(horizontal = 20.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -764,7 +767,9 @@ fun SearchScreen(
                                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                             contentDescription = "查看并缓存",
                                             tint = colors.labelTertiary,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .onGloballyPositioned { arrowCoords = it }
                                         )
                                     }
                                     HorizontalDivider(

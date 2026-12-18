@@ -46,8 +46,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +68,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
+import com.sakana.reader.ui.components.AnchorBoundsPx
+import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
 import com.sakana.reader.ui.components.LiquidGlassSurface
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.launch
@@ -129,12 +133,17 @@ fun OnboardingOverlay(
     visible: Boolean,
     backdrop: Backdrop?,
     hasBooksInLibrary: Boolean,
+    anchorBounds: AnchorBoundsPx? = null,
     onFinish: () -> Unit,
     onFinishAndImportGuide: () -> Unit,
 ) {
     val colors = ReaderTheme.colors
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = 0) { OnboardingPages.size }
+    var useAnchoredPopover by remember { mutableStateOf(anchorBounds != null) }
+    if (visible) {
+        useAnchoredPopover = anchorBounds != null
+    }
 
     LaunchedEffect(visible) {
         if (visible) {
@@ -150,256 +159,275 @@ fun OnboardingOverlay(
         }
     }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-            scaleIn(spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.94f),
-        exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.95f),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (colors.isDark) 0.56f else 0.24f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {} // Intercept touches behind onboarding
-                )
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            contentAlignment = Alignment.Center
+    val onboardingCardContent: @Composable (Modifier) -> Unit = { cardModifier ->
+        Column(
+            modifier = cardModifier
+                .padding(horizontal = 22.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            LiquidGlassSurface(
-                backdrop = backdrop,
-                shape = RoundedCornerShape(32.dp),
-                blurRadius = 6.dp,
-                refractionHeight = 16.dp,
-                refractionAmount = 26.dp,
-                chromaticAberration = true,
-                crystalClear = true,
-                elevation = 20.dp,
+            // Header: Step badge + Skip button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "新手引导 · ${pagerState.currentPage + 1} / ${OnboardingPages.size}",
+                    color = colors.labelSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = "跳过",
+                    color = colors.labelSecondary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onFinish)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Swipeable 5-page walkthrough
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 368.dp)
-            ) {
+                    .height(352.dp)
+            ) { pageIndex ->
+                val spec = OnboardingPages[pageIndex]
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp, vertical = 20.dp),
+                        .fillMaxSize()
+                        .padding(horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Header: Step badge + Skip button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "新手引导 · ${pagerState.currentPage + 1} / ${OnboardingPages.size}",
-                            color = colors.labelSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                        Text(
-                            text = "跳过",
-                            color = colors.labelSecondary,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(onClick = onFinish)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Swipeable 5-page walkthrough
-                    HorizontalPager(
-                        state = pagerState,
+                    // Bespoke minimalist illustration card
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(352.dp)
-                    ) { pageIndex ->
-                        val spec = OnboardingPages[pageIndex]
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            // Bespoke minimalist illustration card
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(148.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(
-                                        if (colors.isDark) Color.White.copy(alpha = 0.06f)
-                                        else Color.White.copy(alpha = 0.62f)
-                                    )
-                                    .border(
-                                        0.7.dp,
-                                        if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                                        RoundedCornerShape(22.dp)
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                OnboardingIllustration(pageIndex = pageIndex)
-                            }
-
-                            Spacer(modifier = Modifier.height(18.dp))
-
-                            Text(
-                                text = spec.title,
-                                color = colors.labelPrimary,
-                                fontSize = 21.sp,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
+                            .height(148.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                if (colors.isDark) Color.White.copy(alpha = 0.06f)
+                                else Color.White.copy(alpha = 0.62f)
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = spec.subtitle,
-                                color = colors.labelSecondary,
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center,
-                            )
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                spec.highlights.forEach { bullet ->
-                                    Row(
-                                        verticalAlignment = Alignment.Top,
-                                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .padding(top = 5.dp)
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(colors.accentBlue)
-                                        )
-                                        Text(
-                                            text = bullet,
-                                            color = colors.labelPrimary.copy(alpha = 0.90f),
-                                            fontSize = 13.sp,
-                                            lineHeight = 18.5.sp,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Animated pill indicator dots
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .border(
+                                0.7.dp,
+                                if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
+                                RoundedCornerShape(22.dp)
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        repeat(OnboardingPages.size) { idx ->
-                            val selected = pagerState.currentPage == idx
-                            val dotW by animateDpAsState(
-                                targetValue = if (selected) 20.dp else 6.dp,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
-                                label = "onb_dot_w_$idx"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(dotW)
-                                    .height(6.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selected) colors.accentBlue
-                                        else colors.labelTertiary.copy(alpha = 0.35f)
-                                    )
-                            )
-                        }
+                        OnboardingIllustration(pageIndex = pageIndex)
                     }
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Bottom Navigation CTA Row
-                    val isLast = pagerState.currentPage == OnboardingPages.lastIndex
-                    Row(
+                    Text(
+                        text = spec.title,
+                        color = colors.labelPrimary,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = spec.subtitle,
+                        color = colors.labelSecondary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        if (pagerState.currentPage > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f))
-                                    .clickable {
-                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                                    }
-                                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("上一步", color = colors.labelPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(CircleShape)
-                                .background(colors.accentBlue)
-                                .clickable {
-                                    if (isLast) {
-                                        onFinish()
-                                    } else {
-                                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                                    }
-                                }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        spec.highlights.forEach { bullet ->
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
-                                Text(
-                                    text = if (isLast) "开始阅读" else "下一步",
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 5.dp)
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accentBlue)
                                 )
-                                Icon(
-                                    imageVector = if (isLast) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.ArrowForward,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(17.dp)
+                                Text(
+                                    text = bullet,
+                                    color = colors.labelPrimary.copy(alpha = 0.90f),
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.5.sp,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
                     }
+                }
+            }
 
-                    // Helpful optional quick-start sample guide when library is empty on last page
-                    AnimatedVisibility(visible = isLast && !hasBooksInLibrary) {
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Animated pill indicator dots
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(OnboardingPages.size) { idx ->
+                    val selected = pagerState.currentPage == idx
+                    val dotW by animateDpAsState(
+                        targetValue = if (selected) 20.dp else 6.dp,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 500f),
+                        label = "onb_dot_w_$idx"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(dotW)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) colors.accentBlue
+                                else colors.labelTertiary.copy(alpha = 0.35f)
+                            )
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Bottom Navigation CTA Row
+            val isLast = pagerState.currentPage == OnboardingPages.lastIndex
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (pagerState.currentPage > 0) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f))
+                            .clickable {
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                            }
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("上一步", color = colors.labelPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .background(colors.accentBlue)
+                        .clickable {
+                            if (isLast) {
+                                onFinish()
+                            } else {
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                            }
+                        }
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
-                            text = "或导入内置《静读之道》体验指南",
-                            color = colors.accentBlue,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .padding(top = 10.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onFinishAndImportGuide)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                            text = if (isLast) "开始阅读" else "下一步",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Icon(
+                            imageVector = if (isLast) Icons.Rounded.Check else Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp)
                         )
                     }
+                }
+            }
+
+            // Helpful optional quick-start sample guide when library is empty on last page
+            AnimatedVisibility(visible = isLast && !hasBooksInLibrary) {
+                Text(
+                    text = "或导入内置《静读之道》体验指南",
+                    color = colors.accentBlue,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onFinishAndImportGuide)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+
+    if (useAnchoredPopover) {
+        LiquidGlassAnchoredMorphPopover(
+            visible = visible,
+            anchorBounds = anchorBounds,
+            backdrop = backdrop,
+            expandedWidth = 368.dp,
+            expandedHeight = if (!hasBooksInLibrary) 564.dp else 532.dp,
+            expandedCornerRadius = 32.dp,
+            preferHorizontalCenter = true,
+            preferVerticalCenter = true,
+            onDismiss = onFinish,
+        ) {
+            onboardingCardContent(Modifier.fillMaxSize())
+        }
+    } else {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                scaleIn(spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.94f),
+            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.95f),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (colors.isDark) 0.56f else 0.24f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {} // Intercept touches behind onboarding
+                    )
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                LiquidGlassSurface(
+                    backdrop = backdrop,
+                    shape = RoundedCornerShape(32.dp),
+                    blurRadius = 6.dp,
+                    refractionHeight = 16.dp,
+                    refractionAmount = 26.dp,
+                    chromaticAberration = true,
+                    crystalClear = true,
+                    elevation = 20.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 368.dp)
+                ) {
+                    onboardingCardContent(Modifier.fillMaxWidth())
                 }
             }
         }
