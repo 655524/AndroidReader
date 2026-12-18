@@ -85,6 +85,8 @@ import com.sakana.reader.data.repository.BookRepository
 import com.sakana.reader.engine.BookSourceEngine
 import com.sakana.reader.engine.OnlineBookDetail
 import com.sakana.reader.engine.OnlineBookSearchResult
+import com.sakana.reader.ui.components.AnchorBoundsPx
+import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
 import com.sakana.reader.ui.components.LiquidGlassBottomSheet
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.CancellationException
@@ -100,6 +102,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun BookSourceManagerSheet(
     visible: Boolean,
+    anchorBounds: AnchorBoundsPx? = null,
     backdrop: Backdrop?,
     sources: List<BookSourceEntity>,
     onImportFromUrl: (String, (Boolean, String) -> Unit) -> Unit,
@@ -146,18 +149,19 @@ fun BookSourceManagerSheet(
         return clip.getItemAt(0).coerceToText(context)?.toString().orEmpty().trim()
     }
 
-    LiquidGlassBottomSheet(
+    LiquidGlassAnchoredMorphPopover(
         visible = visible,
+        anchorBounds = anchorBounds,
         backdrop = backdrop,
+        expandedWidth = 352.dp,
+        expandedHeight = 580.dp,
+        expandedCornerRadius = 28.dp,
         onDismiss = onDismiss,
-        expandOrigin = TransformOrigin(0.85f, 0.14f),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(600.dp)
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 18.dp),
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header

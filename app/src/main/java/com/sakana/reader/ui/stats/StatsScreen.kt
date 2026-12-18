@@ -3,7 +3,11 @@ package com.sakana.reader.ui.stats
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -14,6 +18,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -58,10 +64,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,10 +88,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -499,46 +512,168 @@ private fun StatsModeTogglePill(
     onSelect: (Int) -> Unit,
 ) {
     val colors = ReaderTheme.colors
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+
     val shellBg = if (colors.isDark) Color(0xFF1C1D22) else Color(0xFFF3F5F8)
     val shellBorder = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.15f)
-    val activeBg = if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.White
+    val activeBg = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color.White
+    val activeBorder = if (colors.isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f)
 
-    Row(
+    val slotWidthDp = 42.dp
+    val padDp = 3.dp
+    val slotWidthPx = with(density) { slotWidthDp.toPx() }
+    val padPx = with(density) { padDp.toPx() }
+
+    val thumbFraction = remember { Animatable(mode.coerceIn(0, 1).toFloat()) }
+    var isPressed by remember { mutableStateOf(false) }
+    var previewMode by remember { mutableIntStateOf(mode.coerceIn(0, 1)) }
+    val latestMode by rememberUpdatedState(mode.coerceIn(0, 1))
+    val latestOnSelect by rememberUpdatedState(onSelect)
+
+    LaunchedEffect(mode) {
+        if (!isPressed) {
+            previewMode = mode.coerceIn(0, 1)
+            thumbFraction.animateTo(
+                targetValue = mode.coerceIn(0, 1).toFloat(),
+                animationSpec = spring(dampingRatio = 0.74f, stiffness = 460f)
+            )
+        }
+    }
+
+    val thumbScaleX by animateFloatAsState(
+        targetValue = if (isPressed) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.66f, stiffness = 480f),
+        label = "stats_pill_sx"
+    )
+    val thumbScaleY by animateFloatAsState(
+        targetValue = if (isPressed) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = 0.66f, stiffness = 480f),
+        label = "stats_pill_sy"
+    )
+
+    val items = listOf(
+        0 to (Icons.Rounded.BarChart to "图表统计"),
+        1 to (Icons.AutoMirrored.Rounded.FormatListBulleted to "阅读记录"),
+    )
+
+    Box(
         modifier = Modifier
+            .width(slotWidthDp * 2 + padDp * 2)
             .height(40.dp)
             .clip(CircleShape)
             .background(shellBg)
             .border(0.75.dp, shellBorder, CircleShape)
-            .padding(3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val items = listOf(
-            0 to (Icons.Rounded.BarChart to "图表统计"),
-            1 to (Icons.AutoMirrored.Rounded.FormatListBulleted to "阅读记录"),
-        )
-        items.forEach { (idx, pair) ->
-            val selected = mode == idx
-            val interaction = remember { MutableInteractionSource() }
-            val scale = rememberApplePressScale(interaction, pressedScale = 0.92f)
-            Box(
-                modifier = Modifier
-                    .width(42.dp)
-                    .fillMaxHeight()
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
+            .padding(padDp)
+            .pointerInput(slotWidthPx) {
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val startPos = down.position
+                    val initialIdx = latestMode
+                    val startFrac = thumbFraction.value
+                    var draggingHoriz = false
+                    var cancelledByScroll = false
+                    var lastPreview = initialIdx
+                    isPressed = true
+
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) {
+                                ch.consume()
+                                break
+                            }
+                            val dx = ch.position.x - startPos.x
+                            val dy = ch.position.y - startPos.y
+                            if (!draggingHoriz) {
+                                if (abs(dy) > touchSlop * 0.65f && abs(dy) > abs(dx) * 1.1f) {
+                                    cancelledByScroll = true
+                                    break
+                                }
+                                if (abs(dx) > touchSlop * 0.35f) {
+                                    draggingHoriz = true
+                                }
+                            }
+                            if (draggingHoriz) {
+                                ch.consume()
+                                val nextFrac = (startFrac + dx / slotWidthPx).coerceIn(0f, 1f)
+                                scope.launch { thumbFraction.snapTo(nextFrac) }
+                                val hovered = if (nextFrac >= 0.5f) 1 else 0
+                                if (hovered != lastPreview) {
+                                    lastPreview = hovered
+                                    previewMode = hovered
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                        }
+                    } finally {
+                        isPressed = false
+                        val finalTarget = when {
+                            cancelledByScroll -> initialIdx
+                            draggingHoriz -> if (thumbFraction.value >= 0.5f) 1 else 0
+                            else -> {
+                                val tappedSlot = if (startPos.x < slotWidthPx) 0 else 1
+                                tappedSlot
+                            }
+                        }
+                        previewMode = finalTarget
+                        if (!cancelledByScroll && finalTarget != initialIdx) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            latestOnSelect(finalTarget)
+                        }
+                        scope.launch {
+                            thumbFraction.animateTo(
+                                targetValue = finalTarget.toFloat(),
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+                            )
+                        }
                     }
-                    .clip(CircleShape)
-                    .background(if (selected) activeBg else Color.Transparent)
-                    .clickable(interactionSource = interaction, indication = null) { onSelect(idx) },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = pair.first,
-                    contentDescription = pair.second,
-                    tint = if (selected) colors.labelPrimary else colors.labelSecondary,
-                    modifier = Modifier.size(19.dp)
+                }
+            }
+    ) {
+        // Draggable Liquid Glass sliding thumb
+        Box(
+            modifier = Modifier
+                .width(slotWidthDp)
+                .fillMaxHeight()
+                .graphicsLayer {
+                    translationX = thumbFraction.value * slotWidthPx
+                    scaleX = thumbScaleX
+                    scaleY = thumbScaleY
+                }
+                .clip(CircleShape)
+                .background(activeBg)
+                .border(0.75.dp, activeBorder, CircleShape)
+        )
+
+        // Foreground icons
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { (idx, pair) ->
+                val active = previewMode == idx
+                val iconTint by animateColorAsState(
+                    targetValue = if (active) colors.labelPrimary else colors.labelSecondary,
+                    animationSpec = tween(160),
+                    label = "stats_pill_tint_$idx"
                 )
+                Box(
+                    modifier = Modifier
+                        .width(slotWidthDp)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = pair.first,
+                        contentDescription = pair.second,
+                        tint = iconTint,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         }
     }

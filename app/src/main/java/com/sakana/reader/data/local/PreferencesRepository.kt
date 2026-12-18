@@ -63,6 +63,7 @@ class PreferencesRepository(private val context: Context) {
         val CUSTOM_FONTS_JSON = stringPreferencesKey("custom_fonts_json")
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
         val DEFAULT_FAST_FADE_MIGRATED_V113 = booleanPreferencesKey("default_fast_fade_migrated_v113")
+        val ONBOARDING_COMPLETED_V14 = booleanPreferencesKey("onboarding_completed_v14")
     }
 
     suspend fun migrateDefaultPageTurnIfNeeded() {
@@ -136,6 +137,14 @@ class PreferencesRepository(private val context: Context) {
                 prefs[Keys.APP_THEME_MODE] ?: prefs[Keys.APPEARANCE_MODE] ?: AppearanceMode.SYSTEM.name
             )
         }.getOrDefault(AppearanceMode.SYSTEM)
+    }
+
+    val onboardingCompleted: Flow<Boolean> = context.readerDataStore.data.map { prefs ->
+        prefs[Keys.ONBOARDING_COMPLETED_V14] ?: false
+    }
+
+    suspend fun setOnboardingCompleted(done: Boolean) {
+        context.readerDataStore.edit { it[Keys.ONBOARDING_COMPLETED_V14] = done }
     }
 
     val customFonts: Flow<List<CustomFontItem>> = context.readerDataStore.data.map { prefs ->

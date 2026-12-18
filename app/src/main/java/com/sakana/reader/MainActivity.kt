@@ -138,6 +138,7 @@ import com.sakana.reader.ui.home.HomeScreen
 import com.sakana.reader.ui.home.HomeSettingsSheet
 import com.sakana.reader.ui.library.CollectionsAndFilterSheet
 import com.sakana.reader.ui.library.LibraryScreen
+import com.sakana.reader.ui.onboarding.OnboardingOverlay
 import com.sakana.reader.engine.OnlineBookSearchResult
 import com.sakana.reader.ui.reader.CustomHighlightColorEditorSheet
 import com.sakana.reader.ui.reader.EpubReaderScreen
@@ -385,6 +386,7 @@ private fun ReaderAppRoot(
     val selectedCollectionId by viewModel.selectedCollectionId.collectAsState()
     val appThemeMode by viewModel.appThemeMode.collectAsState()
     val customFonts by viewModel.customFonts.collectAsState()
+    val onboardingCompleted by viewModel.onboardingCompleted.collectAsState()
     val isImporting by viewModel.isImporting.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
 
@@ -399,7 +401,9 @@ private fun ReaderAppRoot(
     var showTapZoneEditorSheet by remember { mutableStateOf(false) }
     var showHighlightColorSheet by remember { mutableStateOf(false) }
     var showBookSourceManagerSheet by remember { mutableStateOf(false) }
+    var bookSourceManagerAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var selectedOnlineBook by remember { mutableStateOf<OnlineBookSearchResult?>(null) }
+    var replayOnboarding by remember { mutableStateOf(false) }
     var showLibraryCollectionsSheet by remember { mutableStateOf(false) }
     var collectionsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
 
@@ -825,7 +829,10 @@ private fun ReaderAppRoot(
                                         actionSheetAnchor = anchor
                                         actionSheetBook = book
                                     },
-                                    onOpenBookSourceManager = { showBookSourceManagerSheet = true },
+                                    onOpenBookSourceManager = { anchor ->
+                                        bookSourceManagerAnchor = anchor
+                                        showBookSourceManagerSheet = true
+                                    },
                                     onSelectOnlineBook = { hit -> selectedOnlineBook = hit },
                                 )
                             }
@@ -873,7 +880,11 @@ private fun ReaderAppRoot(
                         },
                         onOpenTapZoneEditor = { showTapZoneEditorSheet = true },
                         onOpenHighlightColorEditor = { showHighlightColorSheet = true },
-                        onOpenBookSourceManager = { showBookSourceManagerSheet = true },
+                        onOpenBookSourceManager = {
+                            bookSourceManagerAnchor = homeSettingsAnchor
+                            showBookSourceManagerSheet = true
+                        },
+                        onOpenOnboarding = { replayOnboarding = true },
                         onImportBooks = {
                             showHomeSettingsSheet = false
                             openBookImport()
@@ -925,6 +936,7 @@ private fun ReaderAppRoot(
 
                     BookSourceManagerSheet(
                         visible = showBookSourceManagerSheet,
+                        anchorBounds = bookSourceManagerAnchor,
                         backdrop = shellBackdrop,
                         sources = bookSources,
                         onImportFromUrl = { url, onDone -> viewModel.importBookSourcesFromUrl(url, onDone) },
@@ -951,6 +963,25 @@ private fun ReaderAppRoot(
                             openBookWithMorph(book)
                         },
                         onDismiss = { selectedOnlineBook = null },
+                    )
+
+                    // First-launch & replayable Liquid Glass interactive onboarding walkthrough
+                    val showOnboarding = (onboardingCompleted == false || replayOnboarding) &&
+                        activeReadingBookId == null &&
+                        transitionPhase == BookTransitionPhase.IDLE_SHELL
+                    OnboardingOverlay(
+                        visible = showOnboarding,
+                        backdrop = shellBackdrop,
+                        hasBooksInLibrary = allBooks.isNotEmpty(),
+                        onFinish = {
+                            replayOnboarding = false
+                            viewModel.completeOnboarding()
+                        },
+                        onFinishAndImportGuide = {
+                            replayOnboarding = false
+                            viewModel.completeOnboarding()
+                            viewModel.importGuideSampleBook()
+                        },
                     )
 
                     CollectionsAndFilterSheet(

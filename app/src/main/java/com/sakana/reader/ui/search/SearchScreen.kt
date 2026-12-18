@@ -107,7 +107,7 @@ fun SearchScreen(
     bookSources: List<BookSourceEntity> = emptyList(),
     onOpenBook: (BookEntity) -> Unit,
     onBookMoreClick: (BookEntity, AnchorBoundsPx) -> Unit,
-    onOpenBookSourceManager: () -> Unit = {},
+    onOpenBookSourceManager: (AnchorBoundsPx?) -> Unit = {},
     onSelectOnlineBook: (OnlineBookSearchResult) -> Unit = {},
 ) {
     val colors = ReaderTheme.colors
@@ -116,6 +116,7 @@ fun SearchScreen(
 
     var searchTab by rememberSaveable { mutableIntStateOf(0) } // 0 = 本地书库, 1 = 网络书源
     var query by rememberSaveable { mutableStateOf("") }
+    var globeAnchorBounds by remember { mutableStateOf<AnchorBoundsPx?>(null) }
 
     // Online book-source search state
     var onlineSearchJob by remember { mutableStateOf<Job?>(null) }
@@ -244,7 +245,7 @@ fun SearchScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.20f else 0.12f))
-                            .clickable(onClick = onOpenBookSourceManager)
+                            .clickable { onOpenBookSourceManager(globeAnchorBounds) }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
@@ -254,7 +255,16 @@ fun SearchScreen(
                     backdrop = null,
                     size = 40.dp,
                     iconSize = 20.dp,
-                    onClick = onOpenBookSourceManager,
+                    onClick = { onOpenBookSourceManager(globeAnchorBounds) },
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        globeAnchorBounds = AnchorBoundsPx(
+                            left = pos.x,
+                            top = pos.y,
+                            width = coords.size.width.toFloat(),
+                            height = coords.size.height.toFloat(),
+                        )
+                    }
                 )
             }
         }
@@ -606,7 +616,7 @@ fun SearchScreen(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(colors.accentBlue)
-                                        .clickable(onClick = onOpenBookSourceManager)
+                                        .clickable { onOpenBookSourceManager(globeAnchorBounds) }
                                         .padding(horizontal = 22.dp, vertical = 10.dp)
                                 ) {
                                     Text(

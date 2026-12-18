@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -1433,6 +1434,7 @@ fun HomeSettingsSheet(
     onOpenTapZoneEditor: () -> Unit,
     onOpenHighlightColorEditor: () -> Unit = {},
     onOpenBookSourceManager: () -> Unit = {},
+    onOpenOnboarding: () -> Unit = {},
     onImportBooks: () -> Unit,
     onImportGuide: () -> Unit,
     onImportFont: () -> Unit,
@@ -1673,6 +1675,54 @@ fun HomeSettingsSheet(
                             )
                             Text(
                                 text = if (bookSourceCount == 0) "网络导入 Legado 书源 JSON，打包 EPUB 离线读" else "已导入 $bookSourceCount 条书源 · 点击导入或管理",
+                                color = colors.labelSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                // Replay Onboarding Walkthrough
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(glassChipBg)
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                        .clickable {
+                            onDismiss()
+                            onOpenOnboarding()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = colors.accentBlue,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "查看新手引导",
+                                color = colors.labelPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "快速了解书源打包、9 宫格、高亮与全屏 PDF",
                                 color = colors.labelSecondary,
                                 fontSize = 11.sp
                             )

@@ -80,6 +80,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val customFonts: StateFlow<List<CustomFontItem>> = prefs.customFonts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val onboardingCompleted: StateFlow<Boolean?> = prefs.onboardingCompleted
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun completeOnboarding() {
+        viewModelScope.launch { prefs.setOnboardingCompleted(true) }
+    }
+
     private val _selectedFilter = MutableStateFlow(LibraryFilter.ALL)
     val selectedFilter: StateFlow<LibraryFilter> = _selectedFilter.asStateFlow()
 

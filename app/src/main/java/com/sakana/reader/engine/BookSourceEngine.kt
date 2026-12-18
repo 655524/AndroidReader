@@ -164,9 +164,6 @@ object BookSourceEngine {
 
         val now = System.currentTimeMillis()
         val dedupMap = LinkedHashMap<String, BookSourceEntity>()
-        var nativeReady = 0
-        var jsTagged = 0
-        var nonText = 0
 
         for (obj in objects) {
             val sourceUrl = obj.optString("bookSourceUrl").trim()
@@ -243,14 +240,6 @@ object BookSourceEngine {
                 ruleContentStr,
             )
 
-            if (sourceType != 0) {
-                nonText++
-            } else if (hasJs) {
-                jsTagged++
-            } else {
-                nativeReady++
-            }
-
             val rawEnabled = if (obj.has("enabled")) obj.optBoolean("enabled", true) else true
             val entity = BookSourceEntity(
                 bookSourceUrl = sourceUrl,
@@ -276,6 +265,10 @@ object BookSourceEngine {
 
         val list = dedupMap.values.toList()
         require(list.isNotEmpty()) { "未解析到有效的书源条目" }
+
+        val nonText = list.count { it.bookSourceType != 0 }
+        val jsTagged = list.count { it.bookSourceType == 0 && it.hasJsRules }
+        val nativeReady = list.count { it.bookSourceType == 0 && !it.hasJsRules }
 
         val summary = SourceImportSummary(
             totalParsed = objects.size,
