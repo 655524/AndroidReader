@@ -8,6 +8,7 @@ import com.sakana.reader.data.model.PageTurnMode
 import com.sakana.reader.data.model.ReaderSettings
 import com.sakana.reader.data.model.resolveBuiltInFont
 import com.sakana.reader.data.model.resolveHighlightStyle
+import com.sakana.reader.engine.ChineseScriptConverter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -98,10 +99,17 @@ object EpubWebBridge {
         }
 
         val isVertical = settings.pageTurnMode == PageTurnMode.VERTICAL_SCROLL
-        val padH = settings.marginHorizontalDp.toInt().coerceIn(8, 52)
+        val padH = settings.marginHorizontalDp.toInt().coerceIn(8, 72)
         val padV = settings.marginVerticalDp.toInt().coerceIn(0, 64)
-        val weight = if (settings.boldText) "600" else "400"
+        val weight = settings.fontWeightValue.coerceIn(300, 700).toString()
         val align = if (settings.justifyText) "justify" else "left"
+        val pMarginBottom = String.format(java.util.Locale.US, "%.2f", settings.paragraphSpacingEm.coerceIn(0f, 2.0f))
+        val pTextIndent = if (settings.firstLineIndent) "2em" else "0"
+        val cjkBreakCss = if (settings.cjkPunctuationCompression) {
+            "line-break: strict; overflow-wrap: break-word; hanging-punctuation: allow-end; text-spacing-trim: space-first;"
+        } else {
+            "line-break: auto; overflow-wrap: break-word; text-spacing-trim: space-all;"
+        }
 
         val baseLayoutRule = if (isVertical) {
             """
@@ -169,8 +177,14 @@ object EpubWebBridge {
             p {
                 margin-left: 0 !important;
                 margin-right: 0 !important;
+                margin-top: 0 !important;
+                margin-bottom: ${pMarginBottom}em !important;
                 padding-left: 0 !important;
                 padding-right: 0 !important;
+                text-indent: $pTextIndent !important;
+            }
+            body.sakana-cover-page p, figure p, figcaption {
+                text-indent: 0 !important;
             }
             body, p, div, span, li, blockquote, dd, dt, section, article {
                 color: $fg !important;
@@ -183,6 +197,7 @@ object EpubWebBridge {
                 text-align: $align !important;
                 -webkit-hyphens: auto;
                 word-break: break-word;
+                $cjkBreakCss
             }
             h1, h2, h3, h4, h5, h6 {
                 color: $fg !important;
@@ -313,6 +328,10 @@ object EpubWebBridge {
         initialHighlightId: String? = null,
         searchHighlightTerm: String? = null,
         searchOccurrence: Int = 0,
+        chapterLoadToken: Int = 0,
+        cjkAutoSpacing: Boolean = true,
+        cjkPunctuationCompression: Boolean = true,
+        chineseScriptMode: Int = 0,
     ): String {
         val escapedCss = JSONObject.quote(css)
         val annJson = JSONArray().apply {
@@ -334,6 +353,10 @@ object EpubWebBridge {
         val escapedAnchor = JSONObject.quote(initialAnchorId ?: "")
         val escapedHighlightId = JSONObject.quote(initialHighlightId ?: "")
         val useTwoCol = twoColumnLandscape && isLandscape && !isVertical
+        val (cjkSimpStr, cjkTradStr) = ChineseScriptConverter.buildJsMappingJson()
+        val escapedCjkSimp = JSONObject.quote(cjkSimpStr)
+        val escapedCjkTrad = JSONObject.quote(cjkTradStr)
+        val safeScriptMode = chineseScriptMode.coerceIn(0, 2)
 
         return """
         (function() {
@@ -527,7 +550,7 @@ object EpubWebBridge {
                 }
             };
 
-            window.__sakanaGoToPage = function(pageIdx) {
+            window.__sakanaGoToPage = function(pageIdx, silent) {
                 if (window.__sakanaFixed || window.__sakanaIsCover) return;
                 if (window.__sakanaVertical) {
                     var docH = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
@@ -539,8 +562,10 @@ object EpubWebBridge {
                     var clamped = Math.min(Math.max(0, pageIdx), Math.max(0, window.__sakanaTotalPages - 1));
                     window.__sakanaPage = clamped;
                     window.__sakanaApplyPageOffset(clamped);
-                    var frac = window.__sakanaTotalPages <= 1 ? 0 : (clamped / (window.__sakanaTotalPages - 1));
-                    if (window.SakanaBridge) SakanaBridge.onMetrics(window.__sakanaTotalPages, clamped, frac);
+                    if (!silent && window.SakanaBridge) {
+                        var frac = window.__sakanaTotalPages <= 1 ? 0 : (clamped / (window.__sakanaTotalPages - 1));
+                        SakanaBridge.onMetrics(window.__sakanaTotalPages, clamped, frac);
+                    }
                 }
             };
 
@@ -1049,7 +1074,7 @@ object EpubWebBridge {
                         var measured = window.__sakanaMeasureSelection ? window.__sakanaMeasureSelection() : null;
                         if (measured && measured.text.length > 0 && window.SakanaBridge) {
                             window.__sakanaLastSelection = measured;
-                            SakanaBridge.onTextSelected(measured.text, measured.locator || '');
+                            SakanaBridge.onTextSelected(measured.text.replace(/[\u2006\u200B]/g, ''), measured.locator || '');
                         } else if (window.SakanaBridge) {
                             window.__sakanaLastSelection = null;
                             SakanaBridge.onTextSelectionCleared();
@@ -1122,6 +1147,101 @@ object EpubWebBridge {
                 }
             };
 
+            // Apply CJK auto-spacing, punctuation compression, and script conversion BEFORE highlights & pagination
+            // so initial layout has zero flicker and highlights match cleanly in every script mode.
+            (function() {
+                try {
+                    if (!document.body || window.__sakanaFixed || window.__sakanaIsCover) return;
+                    var mode = $safeScriptMode;
+                    var autoSpace = $cjkAutoSpacing;
+                    var compressPunct = $cjkPunctuationCompression;
+                    var cfgKey = mode + ':' + (autoSpace ? 1 : 0) + ':' + (compressPunct ? 1 : 0);
+                    if (window.__sakanaCjkCfg === cfgKey) return;
+                    window.__sakanaCjkCfg = cfgKey;
+
+                    if (!window.__sakanaS2T && (mode === 1 || mode === 2)) {
+                        var sStr = $escapedCjkSimp;
+                        var tStr = $escapedCjkTrad;
+                        var s2t = {};
+                        var t2s = {};
+                        for (var ci = 0; ci < sStr.length && ci < tStr.length; ci++) {
+                            s2t[sStr.charAt(ci)] = tStr.charAt(ci);
+                            t2s[tStr.charAt(ci)] = sStr.charAt(ci);
+                        }
+                        window.__sakanaS2T = s2t;
+                        window.__sakanaT2S = t2s;
+                    }
+
+                    // Unwrap existing highlights first so TreeWalker sees intact original text nodes
+                    document.querySelectorAll('mark.sakana-hl').forEach(function(m) {
+                        var par = m.parentNode;
+                        if (!par) return;
+                        while (m.firstChild) par.insertBefore(m.firstChild, m);
+                        par.removeChild(m);
+                        par.normalize();
+                    });
+
+                    var skipTags = { SCRIPT: 1, STYLE: 1, CODE: 1, PRE: 1, TEXTAREA: 1, INPUT: 1, NOSCRIPT: 1 };
+                    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+                    var nodes = [];
+                    var nd;
+                    while ((nd = walker.nextNode())) {
+                        var pr = nd.parentNode;
+                        if (!pr || skipTags[pr.tagName]) continue;
+                        if (!nd.nodeValue || nd.nodeValue.length === 0) continue;
+                        nodes.push(nd);
+                    }
+
+                    var cjkRe = /[\u4e00-\u9fff\u3040-\u30ff]/;
+                    var latRe = /[A-Za-z0-9]/;
+
+                    for (var k = 0; k < nodes.length; k++) {
+                        var node = nodes[k];
+                        if (typeof node.__sakanaOrig !== 'string') {
+                            node.__sakanaOrig = node.nodeValue;
+                        }
+                        var txt = node.__sakanaOrig;
+
+                        if (mode === 1 || mode === 2) {
+                            var map = mode === 2 ? window.__sakanaS2T : window.__sakanaT2S;
+                            if (map) {
+                                var out = '';
+                                for (var j = 0; j < txt.length; j++) {
+                                    var ch = txt.charAt(j);
+                                    out += (map[ch] || ch);
+                                }
+                                txt = out;
+                            }
+                        }
+
+                        if (autoSpace) {
+                            var sp = '';
+                            for (var mi = 0; mi < txt.length; mi++) {
+                                var cur = txt.charAt(mi);
+                                sp += cur;
+                                if (mi + 1 < txt.length) {
+                                    var nxt = txt.charAt(mi + 1);
+                                    if ((cjkRe.test(cur) && latRe.test(nxt)) || (latRe.test(cur) && cjkRe.test(nxt))) {
+                                        sp += '\u2006';
+                                    }
+                                }
+                            }
+                            txt = sp;
+                        }
+
+                        if (compressPunct) {
+                            txt = txt
+                                .replace(/([，。、；：！？）》】」』”’])(?=[（《【「『“‘])/g, '$1\u200B')
+                                .replace(/([（《【「『“‘])([（《【「『“‘])/g, '$1\u200B$2');
+                        }
+
+                        if (node.nodeValue !== txt) {
+                            node.nodeValue = txt;
+                        }
+                    }
+                } catch (e) {}
+            })();
+
             window.__sakanaApplyHighlights($annJson);
             if (window.SakanaBridge && SakanaBridge.onChapterWordCount) {
                 try {
@@ -1129,43 +1249,49 @@ object EpubWebBridge {
                 } catch (e) {}
             }
             requestAnimationFrame(function() {
-                setTimeout(function() {
-                    window.__sakanaComputePagination();
-                    var searchT = $escapedSearch;
-                    var anchorId = $escapedAnchor;
-                    var hlId = $escapedHighlightId;
-                    if (hlId && hlId.length > 0 && window.__sakanaJumpToAnnotation && window.__sakanaJumpToAnnotation(hlId)) {
-                        // Jumped straight to exact highlighted annotation
-                    } else if (searchT && searchT.length > 0) {
-                        window.__sakanaJumpToSearch(searchT, $searchOccurrence);
-                    } else if (anchorId && anchorId.length > 0) {
-                        window.__sakanaJumpToAnchor(anchorId, false);
-                    } else if ($initialPage > 0) {
-                        window.__sakanaGoToPage($initialPage);
-                    } else if ($initialScrollFraction > 0.01) {
-                        window.__sakanaGoToFraction($initialScrollFraction);
+                window.__sakanaComputePagination();
+                var searchT = $escapedSearch;
+                var anchorId = $escapedAnchor;
+                var hlId = $escapedHighlightId;
+                if (hlId && hlId.length > 0 && window.__sakanaJumpToAnnotation && window.__sakanaJumpToAnnotation(hlId)) {
+                    // Jumped straight to exact highlighted annotation
+                } else if (searchT && searchT.length > 0) {
+                    window.__sakanaJumpToSearch(searchT, $searchOccurrence);
+                } else if (anchorId && anchorId.length > 0) {
+                    window.__sakanaJumpToAnchor(anchorId, false);
+                } else if ($initialPage > 0) {
+                    window.__sakanaGoToPage($initialPage);
+                } else if ($initialScrollFraction > 0.01) {
+                    window.__sakanaGoToFraction($initialScrollFraction);
+                }
+                requestAnimationFrame(function() {
+                    if (window.SakanaBridge && SakanaBridge.onChapterReady) {
+                        try {
+                            SakanaBridge.onChapterReady($chapterLoadToken);
+                        } catch (e) {}
                     }
-                    // Recalculate exact pagination once bundled/custom WOFF2 font finishes async decode!
-                    if (document.fonts && document.fonts.ready) {
-                        var expectedFontCss = document.getElementById('sakana-reader-style') ? document.getElementById('sakana-reader-style').innerHTML.length : 0;
-                        document.fonts.ready.then(function() {
-                            setTimeout(function() {
-                                var curSt = document.getElementById('sakana-reader-style');
-                                if (!curSt || curSt.innerHTML.length !== expectedFontCss) return;
-                                var prevTotal = Math.max(1, window.__sakanaTotalPages || 1);
-                                var prevPage = window.__sakanaPage || 0;
-                                var prevFrac = prevTotal <= 1 ? 0 : (prevPage / (prevTotal - 1));
-                                window.__sakanaComputePagination();
-                                if (!window.__sakanaVertical && window.__sakanaTotalPages > 1 && prevPage > 0) {
-                                    var mapped = Math.round(prevFrac * (window.__sakanaTotalPages - 1));
-                                    window.__sakanaGoToPage(Math.min(mapped, window.__sakanaTotalPages - 1));
-                                }
-                            }, 35);
-                        });
-                    }
-                }, 80);
+                });
+                // Recalculate exact pagination once bundled/custom WOFF2 font finishes async decode!
+                if (document.fonts && document.fonts.ready) {
+                    var expectedFontCss = document.getElementById('sakana-reader-style') ? document.getElementById('sakana-reader-style').innerHTML.length : 0;
+                    document.fonts.ready.then(function() {
+                        setTimeout(function() {
+                            var curSt = document.getElementById('sakana-reader-style');
+                            if (!curSt || curSt.innerHTML.length !== expectedFontCss) return;
+                            var prevTotal = Math.max(1, window.__sakanaTotalPages || 1);
+                            var prevPage = window.__sakanaPage || 0;
+                            var prevFrac = prevTotal <= 1 ? 0 : (prevPage / (prevTotal - 1));
+                            window.__sakanaComputePagination();
+                            if (!window.__sakanaVertical && window.__sakanaTotalPages > 1 && prevPage > 0) {
+                                var mapped = Math.round(prevFrac * (window.__sakanaTotalPages - 1));
+                                window.__sakanaGoToPage(Math.min(mapped, window.__sakanaTotalPages - 1));
+                            }
+                        }, 35);
+                    });
+                }
             });
         })();
         """.trimIndent()
     }
+
 }

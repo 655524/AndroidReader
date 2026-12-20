@@ -21,10 +21,12 @@ import com.sakana.reader.data.model.resolveHighlightStyle
 import com.sakana.reader.data.model.ReadingGoalSettings
 import com.sakana.reader.data.model.ReadingStatsSummary
 import com.sakana.reader.engine.BookSourceEngine
+import com.sakana.reader.engine.EbookFormatConverter
 import com.sakana.reader.engine.EpubChapterPayload
 import com.sakana.reader.engine.EpubEngine
 import com.sakana.reader.engine.OnlineBookDetail
 import com.sakana.reader.engine.PdfEngine
+import com.sakana.reader.engine.SampleBookGenerator
 import com.sakana.reader.engine.SourceImportSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -97,32 +99,49 @@ class BookRepository(
         runCatching {
             val displayName = queryFileName(uri) ?: "未命名书籍"
             val mimeType = context.contentResolver.getType(uri).orEmpty()
-            val isPdf = displayName.endsWith(".pdf", ignoreCase = true) ||
-                mimeType.equals("application/pdf", ignoreCase = true)
-            val isEpub = displayName.endsWith(".epub", ignoreCase = true) ||
-                mimeType.contains("epub", ignoreCase = true)
-
-            require(isPdf || isEpub) { "仅支持导入 EPUB 和 PDF 格式文件" }
+            val detectedExt = EbookFormatConverter.detectFormatExtension(displayName, mimeType)
+                ?: throw IllegalArgumentException("仅支持导入 EPUB / TXT / MOBI / AZW3 / FB2 / PDF 格式文件")
 
             val bookId = UUID.randomUUID().toString()
-            val ext = if (isPdf) "pdf" else "epub"
-            val destFile = File(booksDir, "$bookId.$ext")
+            val isPdf = detectedExt == "pdf"
+            val needsConvert = EbookFormatConverter.isConvertibleExtension(detectedExt)
+            val destFile = File(booksDir, "$bookId.${if (isPdf) "pdf" else "epub"}")
+            val tempSourceFile = if (needsConvert) File(booksDir, "$bookId.src.$detectedExt") else null
 
             try {
+                val readTarget = tempSourceFile ?: destFile
                 context.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(destFile).use { output ->
+                    FileOutputStream(readTarget).use { output ->
                         input.copyTo(output)
                     }
                 } ?: error("无法读取所选文件")
 
+                val resolvedDisplayName = if (needsConvert && tempSourceFile != null) {
+                    val baseTitle = displayName.substringBeforeLast(".").trim().ifBlank { "未命名书籍" }
+                    val converted = EbookFormatConverter.convertFileToEpubPayloads(tempSourceFile, detectedExt, baseTitle)
+                    EpubEngine.buildEpubFromChapters(
+                        outputFile = destFile,
+                        title = converted.title,
+                        author = converted.author,
+                        description = converted.description,
+                        coverBytes = converted.coverBytes,
+                        chapters = converted.chapters,
+                    )
+                    runCatching { tempSourceFile.delete() }
+                    "${converted.title}.epub"
+                } else {
+                    displayName
+                }
+
                 importLocalBookFile(
                     localFile = destFile,
                     bookId = bookId,
-                    originalDisplayName = displayName,
+                    originalDisplayName = resolvedDisplayName,
                     format = if (isPdf) BookFormat.PDF else BookFormat.EPUB,
                 )
             } catch (t: Throwable) {
                 // Clean up partial files on failed import so no orphan garbage remains on storage
+                runCatching { tempSourceFile?.delete() }
                 runCatching { destFile.delete() }
                 runCatching { File(epubCacheDir, bookId).deleteRecursively() }
                 runCatching { File(coversDir, "$bookId.jpg").delete() }
@@ -131,15 +150,104 @@ class BookRepository(
         }
     }
 
-    suspend fun importBuiltInGuideBook(): Result<BookEntity> = withContext(Dispatchers.IO) {
+    suspend fun importBuiltInGuideBook(): Result<BookEntity> =
+        ensureBuiltInTutorialBook(resetToStart = false)
+
+    suspend fun ensureAllFormatSampleBooks(forceRecreate: Boolean = false): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val bookId = "guide_builtin_${System.currentTimeMillis()}"
+            var count = 0
+            // 1. EPUB sample (existing tutorial guide)
+            if (ensureBuiltInTutorialBook(resetToStart = false).isSuccess) count++
+
+            data class SampleSpec(
+                val id: String,
+                val ext: String,
+                val fallbackTitle: String,
+                val generator: (File) -> Unit,
+            )
+
+            val specs = listOf(
+                SampleSpec("sample_fmt_txt", "txt", "TXT 示例：中英文混排测试") { SampleBookGenerator.writeSampleTxt(it) },
+                SampleSpec("sample_fmt_fb2", "fb2", "FB2 示例：中英文混排测试") { SampleBookGenerator.writeSampleFb2(it) },
+                SampleSpec("sample_fmt_mobi", "mobi", "MOBI 示例：PalmDB 精排测试") { SampleBookGenerator.writeSampleMobi(it) },
+                SampleSpec("sample_fmt_azw3", "azw3", "AZW3 示例：KF8 精排测试") { SampleBookGenerator.writeSampleAzw3(it) },
+                SampleSpec("sample_fmt_pdf", "pdf", "PDF 示例：切白边与重排测试") { SampleBookGenerator.writeSamplePdf(it) },
+            )
+
+            for (spec in specs) {
+                val existing = bookDao.getBookById(spec.id)
+                if (!forceRecreate && existing != null && File(existing.filePath).exists()) {
+                    count++
+                    continue
+                }
+                if (spec.ext == "pdf") {
+                    val destPdf = File(booksDir, "${spec.id}.pdf")
+                    spec.generator(destPdf)
+                    importLocalBookFile(
+                        localFile = destPdf,
+                        bookId = spec.id,
+                        originalDisplayName = "${spec.fallbackTitle}.pdf",
+                        format = BookFormat.PDF,
+                    )
+                    count++
+                } else {
+                    val srcFile = File(booksDir, "${spec.id}.src.${spec.ext}")
+                    val destEpub = File(booksDir, "${spec.id}.epub")
+                    try {
+                        runCatching { File(epubCacheDir, spec.id).deleteRecursively() }
+                        spec.generator(srcFile)
+                        val converted = EbookFormatConverter.convertFileToEpubPayloads(srcFile, spec.ext, spec.fallbackTitle)
+                        EpubEngine.buildEpubFromChapters(
+                            outputFile = destEpub,
+                            title = converted.title,
+                            author = converted.author,
+                            description = converted.description,
+                            coverBytes = converted.coverBytes,
+                            chapters = converted.chapters,
+                        )
+                        runCatching { srcFile.delete() }
+                        importLocalBookFile(
+                            localFile = destEpub,
+                            bookId = spec.id,
+                            originalDisplayName = "${converted.title}.epub",
+                            format = BookFormat.EPUB,
+                        )
+                        count++
+                    } catch (_: Throwable) {
+                        runCatching { srcFile.delete() }
+                        runCatching { destEpub.delete() }
+                    }
+                }
+            }
+            count
+        }
+    }
+
+    suspend fun ensureBuiltInTutorialBook(resetToStart: Boolean = false): Result<BookEntity> = withContext(Dispatchers.IO) {
+        runCatching {
+            val existing = bookDao.getBookById(BUILTIN_TUTORIAL_BOOK_ID)
+            if (existing != null && File(existing.filePath).exists() && File(existing.extractDirPath).exists()) {
+                if (resetToStart) {
+                    val resetBook = existing.copy(
+                        currentChapterIndex = 0,
+                        currentPage = 0,
+                        scrollFraction = 0f,
+                        progressPercent = 0,
+                        lastOpenedAt = System.currentTimeMillis(),
+                    )
+                    bookDao.updateBook(resetBook)
+                    return@runCatching resetBook
+                }
+                return@runCatching existing
+            }
+            val bookId = BUILTIN_TUTORIAL_BOOK_ID
             val destFile = File(booksDir, "$bookId.epub")
+            runCatching { File(epubCacheDir, bookId).deleteRecursively() }
             EpubEngine.createBuiltInGuideEpub(destFile)
             importLocalBookFile(
                 localFile = destFile,
                 bookId = bookId,
-                originalDisplayName = "静读之道：离线阅读体验指南.epub",
+                originalDisplayName = "静读之道：图书交互上手指南.epub",
                 format = BookFormat.EPUB,
             )
         }
@@ -736,5 +844,9 @@ class BookRepository(
                 if (c.moveToFirst()) c.getString(0) else null
             }
         }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast("/")
+    }
+
+    companion object {
+        const val BUILTIN_TUTORIAL_BOOK_ID = "guide_builtin_tutorial"
     }
 }

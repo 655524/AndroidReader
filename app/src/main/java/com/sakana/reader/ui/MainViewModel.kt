@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -35,6 +36,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             runCatching { prefs.migrateDefaultPageTurnIfNeeded() }
+            runCatching {
+                val done = prefs.onboardingCompleted.first()
+                val existingBooks = repo.allBooks.first()
+                if (!done && existingBooks.isEmpty()) {
+                    repo.ensureBuiltInTutorialBook(resetToStart = false)
+                }
+            }
         }
     }
 
@@ -219,10 +227,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun importGuideSampleBook() {
         viewModelScope.launch {
             _isImporting.value = true
-            repo.importBuiltInGuideBook()
-                .onSuccess { _toastMessage.value = "已添加《${it.title}》" }
-                .onFailure { _toastMessage.value = "创建指南失败：${it.message}" }
+            repo.ensureAllFormatSampleBooks(forceRecreate = true)
+                .onSuccess { n -> _toastMessage.value = "已生成全部 $n 本多格式测试样书（EPUB/TXT/FB2/MOBI/AZW3/PDF）" }
+                .onFailure { _toastMessage.value = "生成样书失败：${it.message}" }
             _isImporting.value = false
+        }
+    }
+
+    fun openTutorialBook(resetToStart: Boolean = true, onReady: (BookEntity) -> Unit) {
+        viewModelScope.launch {
+            _isImporting.value = true
+            val res = repo.ensureBuiltInTutorialBook(resetToStart = resetToStart)
+            _isImporting.value = false
+            res.onSuccess { book ->
+                onReady(book)
+            }.onFailure { err ->
+                _toastMessage.value = "打开教程书失败：${err.message}"
+            }
         }
     }
 

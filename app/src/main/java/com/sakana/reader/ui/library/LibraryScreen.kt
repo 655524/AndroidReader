@@ -44,7 +44,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -128,13 +127,16 @@ import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.BookCoverSnapshotBounds
 import com.sakana.reader.ui.components.BookCoverView
 import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
+import com.sakana.reader.ui.components.AnimatedLiquidDotsIcon
+import com.sakana.reader.ui.components.LocalActiveBookActionId
+import com.sakana.reader.ui.components.MorphIconMotion
+import com.sakana.reader.ui.components.MorphTriggerStyle
 import com.sakana.reader.ui.components.LiquidGlassCircleButton
-import com.sakana.reader.ui.components.LiquidGlassMorphButton
 import com.sakana.reader.ui.components.LiquidGlassSegmentedControl
-import com.sakana.reader.ui.components.LiquidGlassSurface
 import com.sakana.reader.ui.components.LocalBookCoverBoundsRegistry
 import com.sakana.reader.ui.components.LocalStableStatusBarTop
 import com.sakana.reader.ui.components.rememberApplePressScale
+import com.sakana.reader.ui.components.morphTriggerVisibility
 import com.sakana.reader.ui.components.toAnchorBoundsPx
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -232,11 +234,13 @@ fun LibraryScreen(
     onDeleteBooks: (List<BookEntity>) -> Unit,
     onReorderManualBooks: (Int, Int) -> Unit,
     onCommitManualOrder: (List<String>) -> Unit = {},
+    isCollectionsExpanded: Boolean = false,
 ) {
     val colors = ReaderTheme.colors
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     var showOverflowGlassMenu by remember { mutableStateOf(false) }
+    var overflowMenuAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var activeSeriesName by remember { mutableStateOf<String?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedBookIds by remember { mutableStateOf(setOf<String>()) }
@@ -607,7 +611,7 @@ fun LibraryScreen(
                         ) { index, entry ->
                             val eKey = entry.entryKey()
                             val isBeingDragged = draggingKey == eKey
-                            val dragScale by animateFloatAsState(
+                            val dragScaleState = animateFloatAsState(
                                 targetValue = if (isBeingDragged) 1.028f else 1f,
                                 animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
                                 label = "list_drag_scale"
@@ -623,8 +627,9 @@ fun LibraryScreen(
                                 }
                                 .graphicsLayer {
                                     translationY = if (isBeingDragged) dragOffsetY else 0f
-                                    scaleX = dragScale
-                                    scaleY = dragScale
+                                    val s = dragScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                 }
                                 .then(
                                     if (isBeingDragged) {
@@ -833,7 +838,7 @@ fun LibraryScreen(
                         ) { entry ->
                             val eKey = entry.entryKey()
                             val isBeingDragged = draggingKey == eKey
-                            val dragScale by animateFloatAsState(
+                            val dragScaleState = animateFloatAsState(
                                 targetValue = if (isBeingDragged) 1.07f else 1f,
                                 animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
                                 label = "grid_drag_scale"
@@ -850,8 +855,9 @@ fun LibraryScreen(
                                 .graphicsLayer {
                                     translationX = if (isBeingDragged) dragOffsetX else 0f
                                     translationY = if (isBeingDragged) dragOffsetY else 0f
-                                    scaleX = dragScale
-                                    scaleY = dragScale
+                                    val s = dragScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                     alpha = if (isBeingDragged) 0.95f else 1f
                                 }
 
@@ -986,18 +992,15 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     var collectionsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
-                    AnimatedVisibility(
-                        visible = !showOverflowGlassMenu,
-                        enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.78f, stiffness = 380f), initialScale = 0.72f),
-                        exit = fadeOut(tween(110)) + scaleOut(tween(130), targetScale = 0.72f),
-                    ) {
-                        LiquidGlassCircleButton(
-                            backdrop = libraryBackdrop,
-                            icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
-                            contentDescription = "合集与筛选",
-                            crystalClear = true,
-                            onClick = { onOpenCollectionsClick(collectionsAnchor) },
-                            modifier = Modifier.onGloballyPositioned { coords ->
+                    LiquidGlassCircleButton(
+                        backdrop = libraryBackdrop,
+                        icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                        contentDescription = "合集与筛选",
+                        crystalClear = true,
+                        onClick = { onOpenCollectionsClick(collectionsAnchor) },
+                        modifier = Modifier
+                            .morphTriggerVisibility(isCollectionsExpanded, MorphIconMotion.PillPress)
+                            .onGloballyPositioned { coords ->
                                 val pos = coords.positionInRoot()
                                 collectionsAnchor = AnchorBoundsPx(
                                     left = pos.x,
@@ -1006,76 +1009,68 @@ fun LibraryScreen(
                                     height = coords.size.height.toFloat(),
                                 )
                             }
-                        )
-                    }
-                    // Reserve exact 42dp slot for the single-container morphing overflow button overlaid at TopEnd
-                    Spacer(modifier = Modifier.size(42.dp))
-                }
-            }
-        }
-
-        // Tap-outside dismiss scrim while overflow glass popover is expanded
-        if (showOverflowGlassMenu) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { showOverflowGlassMenu = false }
-            )
-        }
-
-        // Single-container iOS 26 Liquid Glass Morph Button: Top-Right "···" orb morphs IN-PLACE into Popover Menu!
-        if (!selectionMode && !manualReorderMode) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = statusBarTop + 15.dp, end = 20.dp),
-                contentAlignment = Alignment.TopEnd
-            ) {
-                LiquidGlassMorphButton(
-                    expanded = showOverflowGlassMenu,
-                    onToggle = { showOverflowGlassMenu = !showOverflowGlassMenu },
-                    backdrop = libraryBackdrop,
-                    icon = Icons.Rounded.MoreHoriz,
-                    contentDescription = "视图与排序菜单",
-                    collapsedSize = 42.dp,
-                    expandedWidth = 264.dp,
-                    expandedHeight = 342.dp,
-                    expandedCornerRadius = 26.dp,
-                    anchorAlignment = Alignment.TopEnd,
-                ) {
-                    LibraryLiquidGlassMenuContent(
-                        viewMode = viewMode,
-                        sortMode = sortMode,
-                        groupSeries = groupSeries,
-                        onSelectMode = {
-                            showOverflowGlassMenu = false
-                            selectionMode = true
-                        },
-                        onChangeViewMode = {
-                            onChangeViewMode(it)
-                            showOverflowGlassMenu = false
-                        },
-                        onChangeSortMode = { mode ->
-                            onChangeSortMode(mode)
-                            if (mode == LibrarySortMode.MANUAL && viewMode == LibraryViewMode.LIST) {
-                                manualReorderMode = true
+                    )
+                    LiquidGlassCircleButton(
+                        backdrop = libraryBackdrop,
+                        icon = Icons.Rounded.MoreHoriz,
+                        contentDescription = "视图与排序菜单",
+                        crystalClear = true,
+                        onClick = { showOverflowGlassMenu = !showOverflowGlassMenu },
+                        modifier = Modifier
+                            .morphTriggerVisibility(showOverflowGlassMenu, MorphIconMotion.PillPress)
+                            .onGloballyPositioned { coords ->
+                                val pos = coords.positionInRoot()
+                                overflowMenuAnchor = AnchorBoundsPx(
+                                    left = pos.x,
+                                    top = pos.y,
+                                    width = coords.size.width.toFloat(),
+                                    height = coords.size.height.toFloat(),
+                                )
                             }
-                            showOverflowGlassMenu = false
-                        },
-                        onToggleGroupSeries = {
-                            onToggleGroupSeries(!groupSeries)
-                            showOverflowGlassMenu = false
-                        },
-                        onImportBooks = {
-                            showOverflowGlassMenu = false
-                            onImportBooks()
-                        }
                     )
                 }
             }
+        }
+
+        // Top-right "···" anchored Liquid Glass popover using the exact same CircleGlass expansion as the "≡" button
+        LiquidGlassAnchoredMorphPopover(
+            visible = showOverflowGlassMenu && !selectionMode && !manualReorderMode,
+            anchorBounds = overflowMenuAnchor,
+            backdrop = libraryBackdrop,
+            expandedWidth = 264.dp,
+            expandedHeight = 342.dp,
+            expandedCornerRadius = 28.dp,
+            triggerStyle = MorphTriggerStyle.CircleGlass,
+            onDismiss = { showOverflowGlassMenu = false },
+        ) {
+            LibraryLiquidGlassMenuContent(
+                viewMode = viewMode,
+                sortMode = sortMode,
+                groupSeries = groupSeries,
+                onSelectMode = {
+                    showOverflowGlassMenu = false
+                    selectionMode = true
+                },
+                onChangeViewMode = {
+                    onChangeViewMode(it)
+                    showOverflowGlassMenu = false
+                },
+                onChangeSortMode = { mode ->
+                    onChangeSortMode(mode)
+                    if (mode == LibrarySortMode.MANUAL && viewMode == LibraryViewMode.LIST) {
+                        manualReorderMode = true
+                    }
+                    showOverflowGlassMenu = false
+                },
+                onToggleGroupSeries = {
+                    onToggleGroupSeries(!groupSeries)
+                    showOverflowGlassMenu = false
+                },
+                onImportBooks = {
+                    showOverflowGlassMenu = false
+                    onImportBooks()
+                }
+            )
         }
     }
 }
@@ -1235,9 +1230,8 @@ private fun LibraryListRow(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreHoriz,
-                            contentDescription = "书籍操作",
+                        AnimatedLiquidDotsIcon(
+                            expanded = LocalActiveBookActionId.current == book.id,
                             tint = colors.labelSecondary
                         )
                     }
@@ -1451,11 +1445,10 @@ private fun LibraryGridItem(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreHoriz,
-                            contentDescription = "更多",
+                        AnimatedLiquidDotsIcon(
+                            expanded = LocalActiveBookActionId.current == book.id,
                             tint = colors.labelTertiary,
-                            modifier = Modifier.size(18.dp)
+                            size = 18.dp
                         )
                     }
                 }
@@ -1774,7 +1767,7 @@ private fun BookshelfTierRow(
                         } else {
                             val eKey = entry.entryKey()
                             val isBeingDragged = draggingKey == eKey
-                            val dragScale by animateFloatAsState(
+                            val dragScaleState = animateFloatAsState(
                                 targetValue = if (isBeingDragged) 1.08f else 1f,
                                 animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
                                 label = "shelf_drag_scale"
@@ -1790,8 +1783,9 @@ private fun BookshelfTierRow(
                                 .graphicsLayer {
                                     translationX = if (isBeingDragged) dragOffsetX else 0f
                                     translationY = if (isBeingDragged) dragOffsetY else 0f
-                                    scaleX = dragScale
-                                    scaleY = dragScale
+                                    val s = dragScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                     alpha = if (isBeingDragged) 0.94f else 1f
                                 }
 
@@ -1903,11 +1897,10 @@ private fun BookshelfTierRow(
                                                         },
                                                     contentAlignment = Alignment.Center
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.MoreHoriz,
-                                                        contentDescription = "更多",
+                                                    AnimatedLiquidDotsIcon(
+                                                        expanded = LocalActiveBookActionId.current == book.id,
                                                         tint = colors.labelTertiary,
-                                                        modifier = Modifier.size(16.dp)
+                                                        size = 16.dp
                                                     )
                                                 }
                                             }
@@ -2378,6 +2371,7 @@ fun CollectionsAndFilterSheet(
         expandedWidth = 322.dp,
         expandedHeight = 440.dp,
         expandedCornerRadius = 28.dp,
+        triggerStyle = MorphTriggerStyle.CircleGlass,
         onDismiss = onDismiss,
     ) {
         Column(
@@ -2474,6 +2468,7 @@ fun CollectionsAndFilterSheet(
         expandedWidth = 308.dp,
         expandedHeight = 204.dp,
         expandedCornerRadius = 26.dp,
+        triggerStyle = MorphTriggerStyle.RowCard,
         preferHorizontalCenter = true,
         scrimAlphaBoost = true,
         onDismiss = { showNewColDialog = false },

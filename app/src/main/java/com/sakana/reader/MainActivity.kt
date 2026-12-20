@@ -55,7 +55,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -123,6 +122,7 @@ import com.sakana.reader.data.model.AppearanceMode
 import com.sakana.reader.data.model.BookFormat
 import com.sakana.reader.ui.MainViewModel
 import com.sakana.reader.ui.components.AnchorBoundsPx
+import com.sakana.reader.ui.components.LocalActiveBookActionId
 import com.sakana.reader.ui.components.BookActionSheet
 import com.sakana.reader.ui.components.BookCoverBoundsRegistry
 import com.sakana.reader.ui.components.BookCoverSnapshotBounds
@@ -350,9 +350,14 @@ private fun ReaderAppRoot(
     // eliminating the ~statusBarHeight vertical jump & misalignment during book-close transition!
     val liveStatusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val ignoringVisStatusBarTop = remember(hostView, orientation, liveStatusBarTop) {
-        val topPx = ViewCompat.getRootWindowInsets(hostView)
+        val rootInsets = ViewCompat.getRootWindowInsets(hostView)
+        val statusTopPx = rootInsets
             ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars())
             ?.top ?: 0
+        val cutoutTopPx = rootInsets
+            ?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout())
+            ?.top ?: 0
+        val topPx = maxOf(statusTopPx, cutoutTopPx)
         if (topPx > 0) with(density) { topPx.toDp() } else 0.dp
     }
     var cachedStatusBarTop by remember(orientation) { mutableStateOf(0.dp) }
@@ -389,6 +394,7 @@ private fun ReaderAppRoot(
     val onboardingCompleted by viewModel.onboardingCompleted.collectAsState()
     val isImporting by viewModel.isImporting.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
+    var suppressToastForCapture by remember { mutableStateOf(false) }
 
     var activeTabIndex by rememberSaveable { mutableIntStateOf(0) }
     val tabBackStack = remember { mutableStateListOf<Int>() }
@@ -408,6 +414,7 @@ private fun ReaderAppRoot(
     var onlineBookDetailAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
     var replayOnboarding by remember { mutableStateOf(false) }
     var onboardingAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
+    var activeTutorialBookId by remember { mutableStateOf<String?>(null) }
     var showLibraryCollectionsSheet by remember { mutableStateOf(false) }
     var collectionsAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
 
@@ -450,6 +457,10 @@ private fun ReaderAppRoot(
     fun closeBookWithMorph(book: BookEntity) {
         if (isCapturingClose || transitionPhase == BookTransitionPhase.CLOSING || transitionPhase == BookTransitionPhase.IDLE_SHELL) return
         isCapturingClose = true
+        if (toastMessage != null) {
+            suppressToastForCapture = true
+            viewModel.clearToast()
+        }
         captureActivityWindowBitmap(context as? Activity, hostView) { snap ->
             // Restore system status bar immediately in sync with the shrinking book animation
             (context as? Activity)?.window?.let { win ->
@@ -460,6 +471,7 @@ private fun ReaderAppRoot(
             // Hide the book's cover slot on the remounting Shell so it never double-ghosts underneath
             coverRegistry.setHiddenCover(book.id, null)
             activeReadingBookId = null
+            activeTutorialBookId = null
             transitionPhase = BookTransitionPhase.CLOSING
             transitionNonce++
             isCapturingClose = false
@@ -557,6 +569,7 @@ private fun ReaderAppRoot(
     // Auto-dismiss glass toast
     LaunchedEffect(toastMessage) {
         if (toastMessage != null) {
+            suppressToastForCapture = false
             delay(2600L)
             viewModel.clearToast()
         }
@@ -597,7 +610,7 @@ private fun ReaderAppRoot(
     }
 
     val openBookImport: () -> Unit = {
-        bookImportLauncher.launch(arrayOf("application/epub+zip", "application/pdf", "application/octet-stream"))
+        bookImportLauncher.launch(arrayOf("*/*"))
     }
     val openFontImport: () -> Unit = {
         fontImportLauncher.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
@@ -736,6 +749,9 @@ private fun ReaderAppRoot(
                             .onGloballyPositioned { coverRegistry.shellRootCoordinates = it }
                     ) {
                         // Main 3-Tab Shell recorded by Kyant0 Backdrop for true AGSL lens refraction on bottom pill
+                        CompositionLocalProvider(
+                            LocalActiveBookActionId provides actionSheetBook?.id
+                        ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -785,6 +801,7 @@ private fun ReaderAppRoot(
                                             homeDarkButtonOverlap = (inter / navH).coerceIn(0f, 1f)
                                         }
                                     },
+                                    isSettingsExpanded = showHomeSettingsSheet,
                                 )
                                 1 -> LibraryScreen(
                                     books = filteredBooks,
@@ -813,6 +830,7 @@ private fun ReaderAppRoot(
                                     onDeleteBooks = { viewModel.deleteBooks(it) },
                                     onReorderManualBooks = { from, to -> viewModel.reorderManualBooks(from, to) },
                                     onCommitManualOrder = { ids -> viewModel.commitManualBookOrder(ids) },
+                                    isCollectionsExpanded = showLibraryCollectionsSheet,
                                 )
                                 2 -> StatsScreen(
                                     books = allBooks,
@@ -824,6 +842,7 @@ private fun ReaderAppRoot(
                                         homeSettingsAnchor = anchor
                                         showHomeSettingsSheet = true
                                     },
+                                    isSettingsExpanded = showHomeSettingsSheet,
                                 )
                                 else -> SearchScreen(
                                     books = allBooks,
@@ -837,6 +856,7 @@ private fun ReaderAppRoot(
                                         bookSourceManagerAnchor = anchor
                                         showBookSourceManagerSheet = true
                                     },
+                                    isBookSourceManagerExpanded = showBookSourceManagerSheet,
                                     onSelectOnlineBook = { hit, anchor ->
                                         onlineBookDetailAnchor = anchor
                                         selectedOnlineBook = hit
@@ -845,6 +865,7 @@ private fun ReaderAppRoot(
                             }
                         }
                             }
+                        }
                         }
 
                         // Seamless iOS 26 Progressive Variable Blur at the top edge behind status bar
@@ -992,16 +1013,19 @@ private fun ReaderAppRoot(
                     OnboardingOverlay(
                         visible = showOnboarding,
                         backdrop = shellBackdrop,
-                        hasBooksInLibrary = allBooks.isNotEmpty(),
                         anchorBounds = onboardingAnchor,
                         onFinish = {
                             replayOnboarding = false
                             viewModel.completeOnboarding()
                         },
-                        onFinishAndImportGuide = {
+                        onStartInteractiveTutorial = {
                             replayOnboarding = false
+                            showHomeSettingsSheet = false
                             viewModel.completeOnboarding()
-                            viewModel.importGuideSampleBook()
+                            viewModel.openTutorialBook(resetToStart = true) { tutorialBook ->
+                                activeTutorialBookId = tutorialBook.id
+                                openBookWithMorph(tutorialBook)
+                            }
                         },
                     )
 
@@ -1161,7 +1185,10 @@ private fun ReaderAppRoot(
                                     viewModel.setAppThemeMode(if (nextDark) AppearanceMode.DARK else AppearanceMode.LIGHT)
                                 },
                                 onBack = { closeBookWithMorph(bookForReader) },
-                                onShowMessage = { viewModel.showToast(it) },
+                                onShowMessage = {
+                                    suppressToastForCapture = false
+                                    viewModel.showToast(it)
+                                },
                                 suppressSystemBarHide = isOpeningBook,
                                 onRegisterVolumeKeyHandler = onRegisterVolumeKeyHandler,
                             )
@@ -1180,9 +1207,19 @@ private fun ReaderAppRoot(
                                     scope.launch { viewModel.prefs.applyPresetTheme(theme) }
                                 },
                                 onImportFont = openFontImport,
-                                onShowMessage = { viewModel.showToast(it) },
+                                onShowMessage = {
+                                    suppressToastForCapture = false
+                                    viewModel.showToast(it)
+                                },
+                                isToastVisible = toastMessage != null && !suppressToastForCapture,
+                                onDismissToastImmediate = {
+                                    suppressToastForCapture = true
+                                    viewModel.clearToast()
+                                },
                                 suppressSystemBarHide = isOpeningBook,
                                 onRegisterVolumeKeyHandler = onRegisterVolumeKeyHandler,
+                                interactiveTutorialActive = activeTutorialBookId == bookForReader.id && !isOpeningBook,
+                                onFinishInteractiveTutorial = { activeTutorialBookId = null },
                             )
                         }
                     }
@@ -1281,8 +1318,9 @@ private fun ReaderAppRoot(
                     )
 
                     if (snapBmp != null && !snapBmp.isRecycled) {
+                        val snapImage = remember(snapBmp) { snapBmp.asImageBitmap() }
                         Image(
-                            bitmap = snapBmp.asImageBitmap(),
+                            bitmap = snapImage,
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
                             modifier = Modifier
@@ -1363,8 +1401,7 @@ private fun ReaderAppRoot(
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 14.dp)
+                    .padding(top = stableStatusBarTop + 18.dp)
             ) {
                 LiquidGlassSurface(
                     backdrop = if (activeBook == null) shellBackdrop else null,
@@ -1387,16 +1424,17 @@ private fun ReaderAppRoot(
                 }
             }
 
-            // Restrained Floating Liquid Glass Toast
-            AnimatedVisibility(
-                visible = toastMessage != null && !isImporting,
-                enter = fadeIn() + slideInVertically { -it },
-                exit = fadeOut() + slideOutVertically { -it },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 14.dp)
-            ) {
+            // Restrained Floating Liquid Glass Toast (uses stableStatusBarTop so immersive reader never places it under the camera cutout;
+            // instantaneously unmounted when suppressToastForCapture is true so PixelCopy page turns never duplicate or leave a stuck toast)
+            if (!suppressToastForCapture) {
+                AnimatedVisibility(
+                    visible = toastMessage != null && !isImporting,
+                    enter = fadeIn() + slideInVertically { -it },
+                    exit = fadeOut() + slideOutVertically { -it },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = stableStatusBarTop + 18.dp)
+                ) {
                 toastMessage?.let { msg ->
                     LiquidGlassSurface(
                         backdrop = if (activeBook == null) shellBackdrop else null,
@@ -1412,6 +1450,7 @@ private fun ReaderAppRoot(
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
                         )
                     }
+                }
                 }
             }
         }

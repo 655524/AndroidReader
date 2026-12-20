@@ -39,11 +39,17 @@ class PreferencesRepository(private val context: Context) {
         val FONT_FAMILY = stringPreferencesKey("font_family")
         val BOLD_TEXT = booleanPreferencesKey("bold_text")
         val LINE_HEIGHT = floatPreferencesKey("line_height")
+        val PARAGRAPH_SPACING = floatPreferencesKey("paragraph_spacing")
         val LETTER_SPACING = floatPreferencesKey("letter_spacing")
         val WORD_SPACING = floatPreferencesKey("word_spacing")
         val MARGIN_HORIZONTAL = floatPreferencesKey("margin_horizontal")
         val MARGIN_VERTICAL = floatPreferencesKey("margin_vertical")
+        val FONT_WEIGHT_VALUE = intPreferencesKey("font_weight_value")
         val JUSTIFY_TEXT = booleanPreferencesKey("justify_text")
+        val CJK_LATIN_AUTO_SPACING = booleanPreferencesKey("cjk_latin_auto_spacing")
+        val CJK_PUNCT_COMPRESSION = booleanPreferencesKey("cjk_punct_compression")
+        val FIRST_LINE_INDENT = booleanPreferencesKey("first_line_indent")
+        val CHINESE_SCRIPT_MODE = intPreferencesKey("chinese_script_mode")
         val TWO_COLUMN_LANDSCAPE = booleanPreferencesKey("two_column_landscape")
         val BRIGHTNESS_OVERRIDE = floatPreferencesKey("brightness_override")
         val LINE_GUIDE_ENABLED = booleanPreferencesKey("line_guide_enabled")
@@ -62,40 +68,47 @@ class PreferencesRepository(private val context: Context) {
         val LIBRARY_GROUP_SERIES = booleanPreferencesKey("library_group_series")
         val CUSTOM_FONTS_JSON = stringPreferencesKey("custom_fonts_json")
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
-        val DEFAULT_FAST_FADE_MIGRATED_V113 = booleanPreferencesKey("default_fast_fade_migrated_v113")
+        val DEFAULT_SLIDE_MIGRATED_V144 = booleanPreferencesKey("default_slide_migrated_v144")
         val ONBOARDING_COMPLETED_V14 = booleanPreferencesKey("onboarding_completed_v14")
+        val SAMPLE_BOOKS_SEEDED_V144 = booleanPreferencesKey("sample_books_seeded_v144")
     }
 
     suspend fun migrateDefaultPageTurnIfNeeded() {
         context.readerDataStore.edit { prefs ->
-            if (prefs[Keys.DEFAULT_FAST_FADE_MIGRATED_V113] != true) {
-                prefs[Keys.PAGE_TURN_MODE] = PageTurnMode.FAST_FADE.name
-                prefs[Keys.DEFAULT_FAST_FADE_MIGRATED_V113] = true
+            if (prefs[Keys.DEFAULT_SLIDE_MIGRATED_V144] != true) {
+                prefs[Keys.PAGE_TURN_MODE] = PageTurnMode.SLIDE.name
+                prefs[Keys.DEFAULT_SLIDE_MIGRATED_V144] = true
             }
         }
     }
 
-    val readerSettings: Flow<ReaderSettings> = context.readerDataStore.data.map { prefs ->
+    private fun readSettings(prefs: Preferences): ReaderSettings {
         val unifiedAppearance = runCatching {
             AppearanceMode.valueOf(
                 prefs[Keys.APP_THEME_MODE] ?: prefs[Keys.APPEARANCE_MODE] ?: AppearanceMode.SYSTEM.name
             )
         }.getOrDefault(AppearanceMode.SYSTEM)
-        ReaderSettings(
+        return ReaderSettings(
             presetTheme = ReaderPresetTheme.fromStoredName(prefs[Keys.PRESET_THEME]),
             appearanceMode = unifiedAppearance,
             pageTurnMode = runCatching {
-                PageTurnMode.valueOf(prefs[Keys.PAGE_TURN_MODE] ?: PageTurnMode.FAST_FADE.name)
-            }.getOrDefault(PageTurnMode.FAST_FADE),
+                PageTurnMode.valueOf(prefs[Keys.PAGE_TURN_MODE] ?: PageTurnMode.SLIDE.name)
+            }.getOrDefault(PageTurnMode.SLIDE),
             fontSizeSp = prefs[Keys.FONT_SIZE] ?: 18f,
             fontFamilyId = prefs[Keys.FONT_FAMILY] ?: "serif",
             boldText = prefs[Keys.BOLD_TEXT] ?: false,
             lineHeight = prefs[Keys.LINE_HEIGHT] ?: 1.65f,
+            paragraphSpacingEm = prefs[Keys.PARAGRAPH_SPACING] ?: 0.60f,
             letterSpacingEm = prefs[Keys.LETTER_SPACING] ?: 0.02f,
             wordSpacingEm = prefs[Keys.WORD_SPACING] ?: 0.0f,
-            marginHorizontalDp = prefs[Keys.MARGIN_HORIZONTAL] ?: 22f,
-            marginVerticalDp = prefs[Keys.MARGIN_VERTICAL] ?: 18f,
+            marginHorizontalDp = prefs[Keys.MARGIN_HORIZONTAL] ?: 43f,
+            marginVerticalDp = prefs[Keys.MARGIN_VERTICAL] ?: 32f,
+            fontWeightValue = prefs[Keys.FONT_WEIGHT_VALUE] ?: (if (prefs[Keys.BOLD_TEXT] == true) 600 else 400),
             justifyText = prefs[Keys.JUSTIFY_TEXT] ?: true,
+            cjkLatinAutoSpacing = prefs[Keys.CJK_LATIN_AUTO_SPACING] ?: true,
+            cjkPunctuationCompression = prefs[Keys.CJK_PUNCT_COMPRESSION] ?: true,
+            firstLineIndent = prefs[Keys.FIRST_LINE_INDENT] ?: false,
+            chineseScriptMode = prefs[Keys.CHINESE_SCRIPT_MODE] ?: 0,
             twoColumnLandscape = prefs[Keys.TWO_COLUMN_LANDSCAPE] ?: true,
             brightnessOverride = prefs[Keys.BRIGHTNESS_OVERRIDE] ?: -1f,
             lineGuideEnabled = prefs[Keys.LINE_GUIDE_ENABLED] ?: false,
@@ -106,6 +119,10 @@ class PreferencesRepository(private val context: Context) {
             volumeKeyInvert = prefs[Keys.VOLUME_KEY_INVERT] ?: false,
             customHighlightColors = parseCustomHighlightColorsJson(prefs[Keys.CUSTOM_HIGHLIGHT_COLORS_JSON]),
         )
+    }
+
+    val readerSettings: Flow<ReaderSettings> = context.readerDataStore.data.map { prefs ->
+        readSettings(prefs)
     }
 
     val goalSettings: Flow<ReadingGoalSettings> = context.readerDataStore.data.map { prefs ->
@@ -147,6 +164,14 @@ class PreferencesRepository(private val context: Context) {
         context.readerDataStore.edit { it[Keys.ONBOARDING_COMPLETED_V14] = done }
     }
 
+    val sampleBooksSeededV144: Flow<Boolean> = context.readerDataStore.data.map { prefs ->
+        prefs[Keys.SAMPLE_BOOKS_SEEDED_V144] ?: false
+    }
+
+    suspend fun setSampleBooksSeededV144(done: Boolean) {
+        context.readerDataStore.edit { it[Keys.SAMPLE_BOOKS_SEEDED_V144] = done }
+    }
+
     val customFonts: Flow<List<CustomFontItem>> = context.readerDataStore.data.map { prefs ->
         val raw = prefs[Keys.CUSTOM_FONTS_JSON] ?: return@map emptyList()
         runCatching {
@@ -168,35 +193,7 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun updateReaderSettings(transform: (ReaderSettings) -> ReaderSettings) {
         context.readerDataStore.edit { prefs ->
-            val current = ReaderSettings(
-                presetTheme = ReaderPresetTheme.fromStoredName(prefs[Keys.PRESET_THEME]),
-                appearanceMode = runCatching {
-                    AppearanceMode.valueOf(
-                        prefs[Keys.APP_THEME_MODE] ?: prefs[Keys.APPEARANCE_MODE] ?: AppearanceMode.SYSTEM.name
-                    )
-                }.getOrDefault(AppearanceMode.SYSTEM),
-                pageTurnMode = runCatching {
-                    PageTurnMode.valueOf(prefs[Keys.PAGE_TURN_MODE] ?: PageTurnMode.FAST_FADE.name)
-                }.getOrDefault(PageTurnMode.FAST_FADE),
-                fontSizeSp = prefs[Keys.FONT_SIZE] ?: 18f,
-                fontFamilyId = prefs[Keys.FONT_FAMILY] ?: "serif",
-                boldText = prefs[Keys.BOLD_TEXT] ?: false,
-                lineHeight = prefs[Keys.LINE_HEIGHT] ?: 1.65f,
-                letterSpacingEm = prefs[Keys.LETTER_SPACING] ?: 0.02f,
-                wordSpacingEm = prefs[Keys.WORD_SPACING] ?: 0.0f,
-                marginHorizontalDp = prefs[Keys.MARGIN_HORIZONTAL] ?: 22f,
-                marginVerticalDp = prefs[Keys.MARGIN_VERTICAL] ?: 18f,
-                justifyText = prefs[Keys.JUSTIFY_TEXT] ?: true,
-                twoColumnLandscape = prefs[Keys.TWO_COLUMN_LANDSCAPE] ?: true,
-                brightnessOverride = prefs[Keys.BRIGHTNESS_OVERRIDE] ?: -1f,
-                lineGuideEnabled = prefs[Keys.LINE_GUIDE_ENABLED] ?: false,
-                lineGuideLines = prefs[Keys.LINE_GUIDE_LINES] ?: 1,
-                lineGuideDimAlpha = prefs[Keys.LINE_GUIDE_DIM] ?: 0.58f,
-                tapZones = parseTapZones(prefs[Keys.TAP_ZONES]),
-                volumeKeyPaging = prefs[Keys.VOLUME_KEY_PAGING] ?: true,
-                volumeKeyInvert = prefs[Keys.VOLUME_KEY_INVERT] ?: false,
-                customHighlightColors = parseCustomHighlightColorsJson(prefs[Keys.CUSTOM_HIGHLIGHT_COLORS_JSON]),
-            )
+            val current = readSettings(prefs)
             val next = transform(current)
             prefs[Keys.PRESET_THEME] = next.presetTheme.name
             // Keep Home & Reader light/dark appearance bidirectionally synchronized!
@@ -207,11 +204,17 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.FONT_FAMILY] = next.fontFamilyId
             prefs[Keys.BOLD_TEXT] = next.boldText
             prefs[Keys.LINE_HEIGHT] = next.lineHeight
+            prefs[Keys.PARAGRAPH_SPACING] = next.paragraphSpacingEm
             prefs[Keys.LETTER_SPACING] = next.letterSpacingEm
             prefs[Keys.WORD_SPACING] = next.wordSpacingEm
             prefs[Keys.MARGIN_HORIZONTAL] = next.marginHorizontalDp
             prefs[Keys.MARGIN_VERTICAL] = next.marginVerticalDp
+            prefs[Keys.FONT_WEIGHT_VALUE] = next.fontWeightValue.coerceIn(300, 700)
             prefs[Keys.JUSTIFY_TEXT] = next.justifyText
+            prefs[Keys.CJK_LATIN_AUTO_SPACING] = next.cjkLatinAutoSpacing
+            prefs[Keys.CJK_PUNCT_COMPRESSION] = next.cjkPunctuationCompression
+            prefs[Keys.FIRST_LINE_INDENT] = next.firstLineIndent
+            prefs[Keys.CHINESE_SCRIPT_MODE] = next.chineseScriptMode.coerceIn(0, 2)
             prefs[Keys.TWO_COLUMN_LANDSCAPE] = next.twoColumnLandscape
             prefs[Keys.BRIGHTNESS_OVERRIDE] = next.brightnessOverride
             prefs[Keys.LINE_GUIDE_ENABLED] = next.lineGuideEnabled

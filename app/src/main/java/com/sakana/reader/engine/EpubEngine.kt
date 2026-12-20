@@ -27,6 +27,17 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.math.max
+import java.util.Locale
+
+private val EPUB_WHITESPACE_REGEX = Regex("\\s+")
+private val EPUB_GENERIC_CHAPTER_ID_REGEX = Regex(
+    "^(?:index_split_\\d+|part\\d+(?:_split_\\d+)?|section\\d+|text\\d+|ch\\d+|chapter_?\\d+|p\\d+|page_?\\d+|split_?\\d+)(?:\\.x?html?)?$",
+    RegexOption.IGNORE_CASE
+)
+private val EPUB_SERIES_PATTERNS = listOf(
+    Regex("^(.+?)[\\s\\-·:：(（]+(?:第([0-9一二三四五六七八九十]+)[卷部册集季]|Vol\\.?\\s*(\\d+)|#(\\d+))[)）]?$", RegexOption.IGNORE_CASE),
+    Regex("^(.+?)\\s+(\\d{1,2})$")
+)
 
 object EpubEngine {
 
@@ -749,7 +760,7 @@ object EpubEngine {
                 val epubType = nav.attributes().asList()
                     .firstOrNull { it.key.equals("epub:type", true) || it.key.endsWith(":type", true) }
                     ?.value.orEmpty()
-                epubType.split(Regex("\\s+")).any { it.equals("toc", true) } ||
+                epubType.split(EPUB_WHITESPACE_REGEX).any { it.equals("toc", true) } ||
                     nav.attr("role").equals("doc-toc", true) ||
                     nav.id().equals("toc", true)
             } ?: allNavs.firstOrNull()
@@ -767,7 +778,7 @@ object EpubEngine {
                                 val rawHref = decodeHref(directLink.attr("href")).trim()
                                 val pathPart = rawHref.substringBefore("#").trim()
                                 val anchor = rawHref.substringAfter("#", "").trim().takeIf { it.isNotEmpty() }
-                                val label = directLink.text().replace(Regex("\\s+"), " ").trim()
+                                val label = directLink.text().replace(EPUB_WHITESPACE_REGEX, " ").trim()
                                 if (pathPart.isNotBlank() && label.isNotBlank()) {
                                     val resolved = runCatching { File(navParent, pathPart).canonicalFile }
                                         .getOrElse { File(navParent, pathPart) }
@@ -794,7 +805,7 @@ object EpubEngine {
                         val rawHref = decodeHref(a.attr("href")).trim()
                         val pathPart = rawHref.substringBefore("#").trim()
                         val anchor = rawHref.substringAfter("#", "").trim().takeIf { it.isNotEmpty() }
-                        val label = a.text().replace(Regex("\\s+"), " ").trim()
+                        val label = a.text().replace(EPUB_WHITESPACE_REGEX, " ").trim()
                         if (pathPart.isNotBlank() && label.isNotBlank()) {
                             val resolved = runCatching { File(navParent, pathPart).canonicalFile }
                                 .getOrElse { File(navParent, pathPart) }
@@ -822,7 +833,7 @@ object EpubEngine {
                             .firstOrNull { it.tagName().equals("navLabel", true) }
                             ?.selectFirst("text")
                             ?.text()
-                            ?.replace(Regex("\\s+"), " ")
+                            ?.replace(EPUB_WHITESPACE_REGEX, " ")
                             ?.trim()
                             .orEmpty()
                         val rawSrc = point.children()
@@ -857,7 +868,7 @@ object EpubEngine {
         )
         if (lower in exactBad) return true
         // Common Calibre / Sigil / Pandoc auto-generated filenames accidentally stored in <title>
-        if (Regex("^(?:index_split_\\d+|part\\d+(?:_split_\\d+)?|section\\d+|text\\d+|ch\\d+|chapter_?\\d+|p\\d+|page_?\\d+|split_?\\d+)(?:\\.x?html?)?$", RegexOption.IGNORE_CASE).matches(t)) {
+        if (EPUB_GENERIC_CHAPTER_ID_REGEX.matches(t)) {
             return true
         }
         return false
@@ -867,20 +878,20 @@ object EpubEngine {
         return runCatching {
             // 1. Prefer explicit visible heading elements (h1..h3)
             for (el in doc.select("h1, h2, h3")) {
-                val txt = el.text().replace(Regex("\\s+"), " ").trim()
+                val txt = el.text().replace(EPUB_WHITESPACE_REGEX, " ").trim()
                 if (txt.isNotBlank() && txt.length <= 80 && !isPlaceholderChapterTitle(txt)) {
                     return@runCatching txt
                 }
             }
             // 2. Fallback to common ebook chapter-title paragraph classes
             for (el in doc.select("p[class*=title], p[class*=head], p[class*=chapter], div[class*=title]")) {
-                val txt = el.text().replace(Regex("\\s+"), " ").trim()
+                val txt = el.text().replace(EPUB_WHITESPACE_REGEX, " ").trim()
                 if (txt.isNotBlank() && txt.length <= 60 && !isPlaceholderChapterTitle(txt)) {
                     return@runCatching txt
                 }
             }
             // 3. Only check <head><title> after strictly filtering out "未知" / "Unknown" / split placeholders!
-            val titleText = doc.selectFirst("title")?.text()?.replace(Regex("\\s+"), " ")?.trim()
+            val titleText = doc.selectFirst("title")?.text()?.replace(EPUB_WHITESPACE_REGEX, " ")?.trim()
             titleText?.takeIf { it.isNotBlank() && it.length <= 70 && !isPlaceholderChapterTitle(it) }
         }.getOrNull()
     }
@@ -929,10 +940,7 @@ object EpubEngine {
     }
 
     private fun inferSeriesFromTitle(title: String): Pair<String?, Float?> {
-        val patterns = listOf(
-            Regex("^(.+?)[\\s\\-·:：(（]+(?:第([0-9一二三四五六七八九十]+)[卷部册集季]|Vol\\.?\\s*(\\d+)|#(\\d+))[)）]?$", RegexOption.IGNORE_CASE),
-            Regex("^(.+?)\\s+(\\d{1,2})$")
-        )
+        val patterns = EPUB_SERIES_PATTERNS
         for (p in patterns) {
             val m = p.find(title.trim()) ?: continue
             val name = m.groupValues[1].trim()
@@ -982,8 +990,89 @@ object EpubEngine {
      * Generates a clean, valid offline EPUB3 sample guide book so users can immediately test
      * themes, 3D curl page turning, typography, footnotes, highlights, and full-text search.
      */
+    private fun renderBuiltInGuideCoverJpeg(): ByteArray? = runCatching {
+        val w = 720
+        val h = 1040
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bmp)
+
+        val bgPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                intArrayOf(0xFF4A777D.toInt(), 0xFF2D4F54.toInt(), 0xFF1A2F33.toInt()),
+                floatArrayOf(0f, 0.55f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+
+        // Soft decorative circles
+        val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x26FF7868
+        }
+        canvas.drawCircle(w * 0.82f, h * 0.18f, 220f, glowPaint)
+        val glow2 = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x1AFFFFFF
+        }
+        canvas.drawCircle(w * 0.18f, h * 0.84f, 260f, glow2)
+
+        // Subtle inner editorial frame
+        val framePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 2.5f
+            color = 0x45FFFFFF
+        }
+        canvas.drawRoundRect(54f, 54f, w - 54f, h - 54f, 28f, 28f, framePaint)
+
+        // Coral accent bar
+        val accentPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFF7868.toInt()
+        }
+        canvas.drawRoundRect(108f, 238f, 186f, 248f, 5f, 5f, accentPaint)
+
+        val tagPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xCCFFFFFF.toInt()
+            textSize = 28f
+            letterSpacing = 0.14f
+        }
+        canvas.drawText("BUILT-IN TUTORIAL", 108f, 210f, tagPaint)
+
+        val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = 86f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+        }
+        canvas.drawText("静读之道", 104f, 360f, titlePaint)
+
+        val subPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xE6FFFFFF.toInt()
+            textSize = 40f
+        }
+        canvas.drawText("图书 · 交互上手指南", 108f, 434f, subPaint)
+
+        val descPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xB3FFFFFF.toInt()
+            textSize = 27f
+        }
+        canvas.drawText("翻页手感 · 液态玻璃菜单", 108f, 540f, descPaint)
+        canvas.drawText("主题排版 · 划词自定义高亮", 108f, 588f, descPaint)
+        canvas.drawText("目录跳转 · 书源打包与全屏 PDF", 108f, 636f, descPaint)
+
+        val footerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x99FFFFFF.toInt()
+            textSize = 26f
+        }
+        canvas.drawText("图书编辑部 · 内置教程书", 108f, h - 108f, footerPaint)
+
+        val baos = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, baos)
+        bmp.recycle()
+        baos.toByteArray()
+    }.getOrNull()
+
     fun createBuiltInGuideEpub(outputFile: File) {
         outputFile.parentFile?.mkdirs()
+        val coverJpeg = renderBuiltInGuideCoverJpeg()
         ZipOutputStream(FileOutputStream(outputFile)).use { zos ->
             // mimetype MUST be stored uncompressed as first entry
             val mimeBytes = "application/epub+zip".toByteArray(Charsets.UTF_8)
@@ -1003,6 +1092,12 @@ object EpubEngine {
                 zos.closeEntry()
             }
 
+            fun writeBytes(name: String, bytes: ByteArray) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+
             writeEntry(
                 "META-INF/container.xml",
                 """<?xml version="1.0" encoding="UTF-8"?>
@@ -1013,27 +1108,37 @@ object EpubEngine {
 </container>"""
             )
 
+            val coverMeta = if (coverJpeg != null) """    <meta name="cover" content="cover-image"/>""" else ""
+            val coverManifest = if (coverJpeg != null) """    <item id="cover-image" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>""" else ""
+            if (coverJpeg != null) {
+                writeBytes("OEBPS/cover.jpg", coverJpeg)
+            }
+
             writeEntry(
                 "OEBPS/content.opf",
                 """<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
+<package xmlns="http://www.idpf.org/opf" version="3.0" unique-identifier="uid">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="uid">urn:uuid:sakana-reader-guide-001</dc:identifier>
-    <dc:title>静读之道：离线阅读体验指南</dc:title>
+    <dc:identifier id="uid">urn:uuid:sakana-reader-guide-002</dc:identifier>
+    <dc:title>静读之道：图书交互上手指南</dc:title>
     <dc:creator>图书编辑部</dc:creator>
     <dc:language>zh-CN</dc:language>
-    <meta property="dcterms:modified">2026-12-11T00:00:00Z</meta>
+    <meta property="dcterms:modified">2026-12-18T00:00:00Z</meta>
+$coverMeta
   </metadata>
   <manifest>
     <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+$coverManifest
     <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
     <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
     <item id="ch3" href="ch3.xhtml" media-type="application/xhtml+xml"/>
+    <item id="ch4" href="ch4.xhtml" media-type="application/xhtml+xml"/>
   </manifest>
   <spine>
     <itemref idref="ch1"/>
     <itemref idref="ch2"/>
     <itemref idref="ch3"/>
+    <itemref idref="ch4"/>
   </spine>
 </package>"""
             )
@@ -1041,15 +1146,16 @@ object EpubEngine {
             writeEntry(
                 "OEBPS/nav.xhtml",
                 """<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/ops">
 <head><title>目录</title></head>
 <body>
   <nav epub:type="toc" id="toc">
     <h1>目录</h1>
     <ol>
-      <li><a href="ch1.xhtml">第一章 沉浸式排版与纸感美学</a></li>
-      <li><a href="ch2.xhtml">第二章 仿真卷页与行导引专注阅读</a></li>
-      <li><a href="ch3.xhtml">第三章 划词批注、书签与阅读目标</a></li>
+      <li><a href="ch1.xhtml">第一章 翻页手感与悬浮工具栏</a></li>
+      <li><a href="ch2.xhtml">第二章 主题配色、精细排版与导读线</a></li>
+      <li><a href="ch3.xhtml">第三章 划词高亮、自定义色与书签</a></li>
+      <li><a href="ch4.xhtml">第四章 书库管理、网络书源与全屏 PDF</a></li>
     </ol>
   </nav>
 </body>
@@ -1060,15 +1166,17 @@ object EpubEngine {
                 "OEBPS/ch1.xhtml",
                 """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml">
-<head><title>第一章 沉浸式排版与纸感美学</title></head>
+<head><title>第一章 翻页手感与悬浮工具栏</title></head>
 <body>
-  <h1>第一章 沉浸式排版与纸感美学</h1>
-  <p>优秀的离线阅读器应当如一张温润的纸，在翻开书页的一刻悄然退隐，让思想与文字成为屏幕中唯一的主角。本阅读器全面支持流式 EPUB、固定版式绘本/漫画 EPUB 以及原生 PDF 批注。</p>
-  <p>轻点屏幕中央即可唤出液态玻璃（Liquid Glass）悬浮工具栏。点击右下角的「Aa」按钮，你可以在六套精心调校的主题套组之间自由切换：原始、安静、纸质、加粗、平静与专注，每一套都为浅色与深色模式分别调校了对比度与护眼色调。</p>
-  <p>除了预设主题，你还可以在精细排版面板中自由调节字号、衬线与无衬线字体（并支持导入本地 TTF/OTF 字体文件）、粗体开关、行距、字距、词距、页边距、两端对齐与横屏双栏排版<a href="#fn1">[1]</a>。</p>
-  <p>屏幕亮度支持在阅读器内部独立调节，并可设为跟随系统外观或根据环境光线传感器自动切换日夜模式，确保深夜阅读依然柔和舒适。</p>
+  <h1>第一章 翻页手感与悬浮工具栏</h1>
+  <p>欢迎打开「图书」内置的交互上手指南。优秀的离线阅读器应当如一张温润的纸，在翻开书页的一刻悄然退隐，让思想与文字成为屏幕中唯一的主角。</p>
+  <p><strong>练习一：亲自翻页。</strong>现在可以轻点屏幕右侧区域，或者用手指从右向左轻滑，感受克制顺滑的翻页过渡。如果你偏好单手握持，还可以在「偏好与外观」里开启音量键翻页，或自由划分 9 宫格点击区域。</p>
+  <p><strong>练习二：呼出液态玻璃菜单。</strong>轻点屏幕正中央，顶部返回 / 书签按钮与右下角液态玻璃悬浮球会轻盈浮现。点击悬浮球即可原位绽放快捷菜单，再次轻点正文中央即可收起。</p>
+  <p>下面是一句留给你体验划词高亮的示范句子：<em>「微风拂过纸页，把此刻的思绪留在字里行间，让每一次翻阅都成为安静的对话。」</em>长按其中任意词句，就能唤出批注菜单，添加雾海青、锦鲤珊瑚橙等专属高亮，或点击右上角书签记录这一页<a href="#fn1">[1]</a>。</p>
+  <p>本阅读器全面支持流式 EPUB、固定版式绘本与漫画 EPUB，以及原生全屏 PDF 阅读。所有排版、高亮、笔记与阅读时长均保存在本地，离线也能随时沉浸阅读。</p>
+  <p>继续向后翻页，你将看到主题与排版调节、划词批注导出，以及网络书源打包 EPUB 的完整技巧。祝你在这里拥有一段专注而从容的阅读时光。</p>
   <hr/>
-  <p id="fn1"><small>[1] 提示：点击正文中的脚注链接或目录跳转后，底部会出现「返回原位置」悬浮胶囊，一键即可回到跳转前的阅读进度。</small></p>
+  <p id="fn1"><small>[1] 脚注体验：点击正文中的脚注或目录跳转后，屏幕底部会出现「返回原位置」悬浮胶囊，一键即可回到跳转前的页面，左右滑动胶囊可将其消除。</small></p>
 </body>
 </html>"""
             )
@@ -1077,12 +1185,13 @@ object EpubEngine {
                 "OEBPS/ch2.xhtml",
                 """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml">
-<head><title>第二章 仿真卷页与行导引专注阅读</title></head>
+<head><title>第二章 主题配色、精细排版与导读线</title></head>
 <body>
-  <h1>第二章 仿真卷页与行导引专注阅读</h1>
-  <p>翻页的手感决定了电子阅读的仪式感。我们内置了四种翻页与浏览方式：默认开启的 3D 物理跟手「仿真卷页」、轻盈顺滑的「滑动翻页」、干脆克制的「快速淡入淡出」，以及适合单手碎片化阅读的「垂直滚动」。</p>
-  <p>在长篇哲学、社科或专业著作阅读中，长段落容易引发串行与视觉疲劳。你可以在主题与设置面板中开启「行导引（Line Guide）」，它会自动高亮当前正在阅读的 1 至 3 行文字并柔和压暗其余区域，支持用手指上下滑动导引条伴随阅读节奏推进。</p>
-  <p>如果想要回溯某一个核心概念，轻点工具栏中的放大镜按钮，即可对全书所有章节进行离线全文检索，快速列出所在章节与高亮上下文摘要。</p>
+  <h1>第二章 主题配色、精细排版与导读线</h1>
+  <p>点击右下角液态玻璃菜单中的「主题与设置」，你可以在六套纸感主题之间一键切换：原始、安静、纸质、加粗、平静与专注。六套预设只改变纸面背景色，不会打乱你亲手调好的字体与行距。</p>
+  <p>我们内置了四种翻页模式：默认干脆克制的「淡入淡出」、富有立体层次的「层次覆盖」、3D 物理跟手的「仿真卷页」，以及适合碎片阅读的「垂直滚动」，你可以随时在设置中按手感切换。</p>
+  <p>点击「自定义」还能进一步微调字号、12 款内置书刊字体（并支持导入本地 TTF / OTF 字体）、粗体开关、两端对齐、横屏双栏、行距、字距、词距以及上下左右页边距。</p>
+  <p>在阅读哲学、社科或长篇专业书籍时，可以在快捷菜单里一键开启「导读线（Line Guide）」。它会聚焦高亮当前 1 至 3 行文字并柔和压暗其余区域，手指上下拖动即可随视线平稳推进。</p>
 </body>
 </html>"""
             )
@@ -1091,12 +1200,27 @@ object EpubEngine {
                 "OEBPS/ch3.xhtml",
                 """<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml">
-<head><title>第三章 划词批注、书签与阅读目标</title></head>
+<head><title>第三章 划词高亮、自定义色与书签</title></head>
 <body>
-  <h1>第三章 划词批注、书签与阅读目标</h1>
-  <p>阅读不仅是输入，更是与作者展开跨时空的对话。在正文中长按划选任意一段文字，便会浮现克制的批注菜单：支持黄、绿、蓝、粉、紫五种颜色的高亮以及醒目的红色下划线，同时可以随时在书中查询关键词、添加文字笔记、复制或分享。</p>
-  <p>点击右上角的书签按钮即可为当前页面快速打上书签。所有高亮、笔记与书签都会自动汇总到独立的批注面板中，支持按颜色筛选，并能一键导出为 Markdown 格式保存或分享。</p>
-  <p>你在阅读器中的每一分钟都会自动计入主页的「每日阅读进度」与连续打卡记录，激励你稳步完成年度阅读目标。现在，不妨从书库右上角导入你喜爱的 EPUB 或 PDF 图书吧。</p>
+  <h1>第三章 划词高亮、自定义色与书签</h1>
+  <p>在正文中长按并拖动选中任意文字，会弹出液态玻璃划词菜单：内置黄、绿、蓝、粉、紫五种高亮色与红色下划线，并支持通过彩色圆环按钮自定义最多 16 种专属高亮色或彩色下划线（内置雾海青、锦鲤珊瑚橙等配色灵感）。</p>
+  <p>除了高亮，你还可以为选段添加文字笔记、在全书内即时查询关键词、复制或分享。点击右上角书签图标即可为当前页打上书签。</p>
+  <p>打开右下角菜单中的「目录」，不仅会自动滚至当前阅读章节，还可以切换查看全部高亮、笔记与书签，支持按颜色筛选，并一键导出为整洁的 Markdown 文档。</p>
+</body>
+</html>"""
+            )
+
+            writeEntry(
+                "OEBPS/ch4.xhtml",
+                """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>第四章 书库管理、网络书源与全屏 PDF</title></head>
+<body>
+  <h1>第四章 书库管理、网络书源与全屏 PDF</h1>
+  <p>回到「书库」页，你可以在拟物木纹书架、网格与列表视图间自由切换，支持按阅读时间、书名、作者排序，或长按封面拖拽手动排序与按丛书归档。</p>
+  <p>在「搜索」页点击右上角地球图标，即可导入兼容 Legado 格式的网络书源 JSON（支持链接、本地文件或直接粘贴）。搜到喜欢的网文后，可以自由勾选章节范围，一键并发缓存并打包为标准 EPUB3 存入离线书库。</p>
+  <p>导入 PDF 书籍后，阅读器支持真全屏沉浸模式、高分缩放自适应渲染、自动切白边、整页与连续滚动、一键横竖屏、3 列真实缩略图跳页，以及钢笔 / 荧光笔 / 区域手绘批注与 PDF 导出。</p>
+  <p>最后，你在阅读器中专注阅读的每一分钟都会自动计入「主页」与「统计」中的每日目标与连续打卡记录。现在就导入你喜欢的图书，开始离线静读之旅吧。</p>
 </body>
 </html>"""
             )
@@ -1190,7 +1314,7 @@ object EpubEngine {
 
             chapters.forEachIndexed { idx, ch ->
                 val num = idx + 1
-                val fileName = String.format("ch_%04d.xhtml", num)
+                val fileName = String.format(Locale.US, "ch_%04d.xhtml", num)
                 val itemId = "ch_$num"
                 val chTitleEsc = escapeXml(ch.title.trim().ifBlank { "第 $num 章" })
 
@@ -1268,7 +1392,7 @@ $ncxNavPoints  </navMap>
             // 6. Chapter XHTML files
             chapters.forEachIndexed { idx, ch ->
                 val num = idx + 1
-                val fileName = String.format("ch_%04d.xhtml", num)
+                val fileName = String.format(Locale.US, "ch_%04d.xhtml", num)
                 val chTitleEsc = escapeXml(ch.title.trim().ifBlank { "第 $num 章" })
                 val bodyHtml = buildString {
                     appendLine("  <h1>$chTitleEsc</h1>")

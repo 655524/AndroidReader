@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -37,10 +38,138 @@ data class ScreenCornerRadiiPx(
 )
 
 /**
+ * Shared Apple Books-style two-tier rounded-edge drop shadow cast to the RIGHT of the top page's
+ * trailing rounded edge (`shiftX + w`), ensuring zero rectangular corner overhang.
+ */
+private fun DrawScope.drawAppleBooksRightEdgeShadow(
+    shiftX: Float,
+    w: Float,
+    h: Float,
+    rTL: Float,
+    rTR: Float,
+    rBL: Float,
+    rBR: Float,
+    coverage: Float,
+    isDark: Boolean,
+    shadowPath: Path,
+) {
+    // Smoothly fade shadow in/out at both 0% and 100% coverage so resting pages stay razor-clean
+    val edgeFade = min(1f, min(coverage, 1f - coverage) * 18f).coerceIn(0f, 1f)
+    if (edgeFade <= 0.004f) return
+
+    // Tier 1: Soft ambient penumbra (22dp) feathering into the dimmed underlying page
+    val ambientSpread = 22.dp.toPx()
+    val ambientSteps = 6
+    val ambientTotal = if (isDark) 0.26f else 0.055f
+    for (step in ambientSteps downTo 1) {
+        val frac = step.toFloat() / ambientSteps.toFloat()
+        val dx = ambientSpread * frac * frac
+        val alpha = (ambientTotal * edgeFade * (1f - frac * 0.78f) / (ambientSteps * 0.62f))
+            .coerceIn(0f, 0.14f)
+        if (alpha > 0.001f) {
+            shadowPath.reset()
+            shadowPath.addRoundRect(
+                RoundRect(
+                    rect = Rect(shiftX + dx, 0f, shiftX + w + dx, h),
+                    topLeft = CornerRadius(rTL, rTL),
+                    topRight = CornerRadius(rTR, rTR),
+                    bottomRight = CornerRadius(rBR, rBR),
+                    bottomLeft = CornerRadius(rBL, rBL),
+                )
+            )
+            drawPath(path = shadowPath, color = Color.Black.copy(alpha = alpha))
+        }
+    }
+
+    // Tier 2: Crisp contact shadow right along the top sheet's rounded right edge (11dp)
+    val contactSpread = 11.dp.toPx()
+    val contactSteps = 7
+    val contactTotal = if (isDark) 0.56f else 0.115f
+    for (step in contactSteps downTo 1) {
+        val frac = step.toFloat() / contactSteps.toFloat()
+        val dx = contactSpread * frac * frac
+        val alpha = (contactTotal * edgeFade * (1f - frac * 0.72f) / (contactSteps * 0.60f))
+            .coerceIn(0f, 0.22f)
+        if (alpha > 0.001f) {
+            shadowPath.reset()
+            shadowPath.addRoundRect(
+                RoundRect(
+                    rect = Rect(shiftX + dx, 0f, shiftX + w + dx, h),
+                    topLeft = CornerRadius(rTL, rTL),
+                    topRight = CornerRadius(rTR, rTR),
+                    bottomRight = CornerRadius(rBR, rBR),
+                    bottomLeft = CornerRadius(rBL, rBL),
+                )
+            )
+            drawPath(path = shadowPath, color = Color.Black.copy(alpha = alpha))
+        }
+    }
+}
+
+/**
+ * Stationary underlying page layer used during BACKWARD `PageTurnMode.SLIDE` turns (dragging right,
+ * previous page sliding IN from the left on top of the current page).
+ * Renders the current page snapshot at (0, 0), applies the coverage-proportional dimming veil
+ * (`0 -> 0.26` light / `0 -> 0.52` dark), and casts the incoming top card's rounded-edge shadow
+ * to the right onto the stationary underlying page.
+ */
+@Composable
+fun PageTurnBackwardUnderlay(
+    snapshot: Bitmap?,
+    progressProvider: () -> Float,
+    isDark: Boolean,
+    screenCorners: ScreenCornerRadiiPx,
+    modifier: Modifier = Modifier,
+) {
+    if (snapshot == null || snapshot.isRecycled) return
+    val imageBitmap = remember(snapshot) { snapshot.asImageBitmap() }
+    val shadowPath = remember { Path() }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        val p = progressProvider().coerceIn(0f, 1f)
+        val dstSize = IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1))
+
+        // Stationary current page underneath
+        drawImage(image = imageBitmap, dstSize = dstSize)
+
+        // Coverage-proportional full-page dimming veil (darkens linearly as incoming page covers more)
+        val coverage = p
+        val underDimMax = if (isDark) 0.52f else 0.26f
+        val underDimAlpha = (underDimMax * coverage).coerceIn(0f, 0.65f)
+        if (underDimAlpha > 0.004f) {
+            drawRect(
+                color = Color.Black.copy(alpha = underDimAlpha),
+                topLeft = Offset.Zero,
+                size = Size(w, h)
+            )
+        }
+
+        // Rounded-edge drop shadow cast to the RIGHT of the incoming top sheet (`shiftX = -w * (1 - p)`)
+        val shiftX = -w * (1f - p)
+        val maxAllowedR = min(w, h) * 0.45f
+        drawAppleBooksRightEdgeShadow(
+            shiftX = shiftX,
+            w = w,
+            h = h,
+            rTL = screenCorners.topLeft.coerceIn(0f, maxAllowedR),
+            rTR = screenCorners.topRight.coerceIn(0f, maxAllowedR),
+            rBL = screenCorners.bottomLeft.coerceIn(0f, maxAllowedR),
+            rBR = screenCorners.bottomRight.coerceIn(0f, maxAllowedR),
+            coverage = coverage,
+            isDark = isDark,
+            shadowPath = shadowPath,
+        )
+    }
+}
+
+/**
  * Hardware-accelerated FULL-SCREEN page transition overlay powered by true GPU PixelCopy snapshots:
- * - SLIDE: Apple Books-inspired full-screen layered card slide — the entire screen (including top
- *   running header, body text, and bottom page number) glides as one unified sheet whose 4 corners
- *   match the device's physical OLED display corner curvature.
+ * - SLIDE: Apple Books-style physical book-stack hierarchy — the left sheet (current page on forward
+ *   turns, incoming previous page on backward turns) is ALWAYS on top with physical display rounded
+ *   corners, casting a crisp two-tier drop shadow to its right onto a coverage-dimmed underlying page.
  * - CURL: Full-screen 3D cylindrical physical page curl with real crisp text on the turning page.
  * - FAST_FADE: Restrained full-screen rapid cross-fade.
  *
@@ -51,23 +180,33 @@ data class ScreenCornerRadiiPx(
 fun PageTurnTransitionOverlay(
     snapshot: Bitmap?,
     mode: PageTurnMode,
-    progress: Float,
-    isForward: Boolean,
-    touchYRatio: Float,
+    progressProvider: () -> Float,
+    isForwardProvider: () -> Boolean,
+    touchYRatioProvider: () -> Float,
     paperBackColor: Color,
     isDark: Boolean,
     screenCorners: ScreenCornerRadiiPx,
-    liftProgress: Float = 0f,
+    liftProgressProvider: () -> Float = { 0f },
+    underlayCoverAlphaProvider: () -> Float = { 0f },
     modifier: Modifier = Modifier,
 ) {
     if (snapshot == null || snapshot.isRecycled) return
     val imageBitmap = remember(snapshot) { snapshot.asImageBitmap() }
-    val p = progress.coerceIn(0f, 1f)
+    val cardPath = remember { Path() }
+    val shadowPath = remember { Path() }
+    val curlFrontPath = remember { Path() }
+    val curlShadowPath = remember { Path() }
+    val curlBackPath = remember { Path() }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
+        val p = progressProvider().coerceIn(0f, 1f)
+        val isForward = isForwardProvider()
+        val touchYRatio = touchYRatioProvider()
+        val liftProgress = liftProgressProvider()
+        val underlayCoverAlpha = underlayCoverAlphaProvider().coerceIn(0f, 1f)
         val dstSize = IntSize(w.toInt().coerceAtLeast(1), h.toInt().coerceAtLeast(1))
 
         when (mode) {
@@ -83,98 +222,125 @@ fun PageTurnTransitionOverlay(
             }
 
             PageTurnMode.SLIDE -> {
-                // Depth dim veil over the revealed underlying full-screen page -> fades out smoothly as it rises
-                val underDimMax = if (isDark) 0.48f else 0.17f
-                val underDimAlpha = (underDimMax * (1f - p)).coerceIn(0f, 0.6f)
-                if (underDimAlpha > 0.004f) {
-                    drawRect(
-                        color = Color.Black.copy(alpha = underDimAlpha),
-                        topLeft = Offset.Zero,
-                        size = Size(w, h)
-                    )
-                }
-
-                // Shift the entire full-screen page sheet left (forward) or right (backward)
-                val shiftX = if (isForward) -w * p else w * p
                 val maxAllowedR = min(w, h) * 0.45f
                 val rTL = screenCorners.topLeft.coerceIn(0f, maxAllowedR)
                 val rTR = screenCorners.topRight.coerceIn(0f, maxAllowedR)
                 val rBL = screenCorners.bottomLeft.coerceIn(0f, maxAllowedR)
                 val rBR = screenCorners.bottomRight.coerceIn(0f, maxAllowedR)
 
-                // Full-screen sliding sheet path matching all 4 physical display corner radii
-                val cardRect = Rect(shiftX, 0f, shiftX + w, h)
-                val cardRoundRect = RoundRect(
-                    rect = cardRect,
-                    topLeft = CornerRadius(rTL, rTL),
-                    topRight = CornerRadius(rTR, rTR),
-                    bottomRight = CornerRadius(rBR, rBR),
-                    bottomLeft = CornerRadius(rBL, rBL),
-                )
-                val cardPath = Path().apply { addRoundRect(cardRoundRect) }
+                if (isForward) {
+                    // Forward turn (dragging left): live WebView (next page) is stationary underneath,
+                    // while snapshot (current page) slides LEFT on top (`shiftX = 0 -> -w`).
+                    if (underlayCoverAlpha > 0.004f) {
+                        drawRect(
+                            color = paperBackColor.copy(alpha = underlayCoverAlpha),
+                            topLeft = Offset.Zero,
+                            size = Size(w, h)
+                        )
+                    }
 
-                // True rounded-corner depth shadow cast by shifting the exact rounded sheet silhouette
-                // outward along the leading edge — guarantees ZERO rectangular corner overhang at
-                // top-right / bottom-right (forward) or top-left / bottom-left (backward) on white pages!
-                val shadowW = 34.dp.toPx()
-                val shadowFade = min(1f, p * 6f)
-                if (shadowFade > 0.004f) {
-                    val steps = 16
-                    val totalStrength = if (isDark) 0.85f else 0.22f
-                    val dir = if (isForward) 1f else -1f
-                    val shadowPath = Path()
-                    for (step in steps downTo 1) {
-                        val frac = step.toFloat() / steps.toFloat()
-                        val dx = dir * shadowW * frac * frac
-                        val layerAlpha = (totalStrength * shadowFade * (1f - frac * 0.70f) / (steps * 0.64f))
-                            .coerceIn(0f, 0.25f)
-                        if (layerAlpha > 0.001f) {
-                            shadowPath.reset()
-                            shadowPath.addRoundRect(
-                                RoundRect(
-                                    rect = Rect(shiftX + dx, 0f, shiftX + w + dx, h),
-                                    topLeft = CornerRadius(rTL, rTL),
-                                    topRight = CornerRadius(rTR, rTR),
-                                    bottomRight = CornerRadius(rBR, rBR),
-                                    bottomLeft = CornerRadius(rBL, rBL),
-                                )
-                            )
-                            drawPath(
-                                path = shadowPath,
-                                color = Color.Black.copy(alpha = layerAlpha)
+                    // Coverage-proportional full-page dimming veil over the revealed underlying page
+                    val coverage = 1f - p
+                    val underDimMax = if (isDark) 0.52f else 0.26f
+                    val underDimAlpha = (underDimMax * coverage).coerceIn(0f, 0.65f)
+                    if (underDimAlpha > 0.004f) {
+                        drawRect(
+                            color = Color.Black.copy(alpha = underDimAlpha),
+                            topLeft = Offset.Zero,
+                            size = Size(w, h)
+                        )
+                    }
+
+                    val shiftX = -w * p
+                    val cardRoundRect = RoundRect(
+                        rect = Rect(shiftX, 0f, shiftX + w, h),
+                        topLeft = CornerRadius(rTL, rTL),
+                        topRight = CornerRadius(rTR, rTR),
+                        bottomRight = CornerRadius(rBR, rBR),
+                        bottomLeft = CornerRadius(rBL, rBL),
+                    )
+                    cardPath.reset()
+                    cardPath.addRoundRect(cardRoundRect)
+
+                    drawAppleBooksRightEdgeShadow(
+                        shiftX = shiftX,
+                        w = w,
+                        h = h,
+                        rTL = rTL,
+                        rTR = rTR,
+                        rBL = rBL,
+                        rBR = rBR,
+                        coverage = coverage,
+                        isDark = isDark,
+                        shadowPath = shadowPath,
+                    )
+
+                    clipPath(cardPath) {
+                        withTransform({ translate(left = shiftX, top = 0f) }) {
+                            drawImage(image = imageBitmap, dstSize = dstSize)
+                        }
+                        // Subtle tonal lift on dark backgrounds to express crisp front-vs-back hierarchy.
+                        val effectiveLift = if (isDark) max(liftProgress.coerceIn(0f, 1f), min(1f, p * 3.8f)) else 0f
+                        val liftAlpha = 0.075f * effectiveLift
+                        if (liftAlpha > 0.002f) {
+                            drawRect(
+                                color = Color.White.copy(alpha = liftAlpha),
+                                topLeft = Offset(shiftX, 0f),
+                                size = Size(w, h),
+                                blendMode = BlendMode.Screen
                             )
                         }
                     }
-                }
 
-                clipPath(cardPath) {
-                    withTransform({ translate(left = shiftX, top = 0f) }) {
-                        drawImage(image = imageBitmap, dstSize = dstSize)
-                    }
-                    // Subtle tonal lift on dark backgrounds to express crisp front-vs-back hierarchy.
-                    // Stays continuously active while finger holds/drags (even when pulled back to origin),
-                    // melting smoothly back to black only when the finger releases.
-                    val effectiveLift = if (isDark) max(liftProgress.coerceIn(0f, 1f), min(1f, p * 3.8f)) else 0f
-                    val liftAlpha = 0.088f * effectiveLift
-                    if (liftAlpha > 0.002f) {
-                        drawRect(
-                            color = Color.White.copy(alpha = liftAlpha),
-                            topLeft = Offset(shiftX, 0f),
-                            size = Size(w, h),
-                            blendMode = BlendMode.Screen
+                    // Whisper-thin rim definition following the phone's exact rounded contour
+                    val rimFade = min(1f, min(coverage, 1f - coverage) * 14f).coerceIn(0f, 1f)
+                    if (rimFade > 0.01f) {
+                        drawPath(
+                            path = cardPath,
+                            color = (if (isDark) Color.White else Color.Black)
+                                .copy(alpha = (if (isDark) 0.11f else 0.055f) * rimFade),
+                            style = Stroke(width = 0.65.dp.toPx())
                         )
                     }
-                }
-
-                // Whisper-thin rim highlight following the phone's exact rounded contour once lifted
-                val rimFade = min(1f, p * 5f)
-                if (rimFade > 0.01f) {
-                    drawPath(
-                        path = cardPath,
-                        color = (if (isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.06f))
-                            .copy(alpha = (if (isDark) 0.11f else 0.06f) * rimFade),
-                        style = Stroke(width = 0.85.dp.toPx())
+                } else {
+                    // Backward turn (dragging right): Layer 0.5 already rendered the stationary dimmed
+                    // current page + drop shadow, and Layer 1 (live WebView previous page) slides IN
+                    // from the left on top (`shiftX = -w * (1 - p)`). Here we only add the matching
+                    // dark-mode lift + whisper-thin rounded rim over Layer 1's sliding card!
+                    val coverage = p
+                    val shiftX = -w * (1f - p)
+                    val cardRoundRect = RoundRect(
+                        rect = Rect(shiftX, 0f, shiftX + w, h),
+                        topLeft = CornerRadius(rTL, rTL),
+                        topRight = CornerRadius(rTR, rTR),
+                        bottomRight = CornerRadius(rBR, rBR),
+                        bottomLeft = CornerRadius(rBL, rBL),
                     )
+                    cardPath.reset()
+                    cardPath.addRoundRect(cardRoundRect)
+
+                    val effectiveLift = if (isDark) max(liftProgress.coerceIn(0f, 1f), min(1f, p * 3.8f)) else 0f
+                    val liftAlpha = 0.075f * effectiveLift
+                    if (liftAlpha > 0.002f) {
+                        clipPath(cardPath) {
+                            drawRect(
+                                color = Color.White.copy(alpha = liftAlpha),
+                                topLeft = Offset(shiftX, 0f),
+                                size = Size(w, h),
+                                blendMode = BlendMode.Screen
+                            )
+                        }
+                    }
+
+                    val rimFade = min(1f, min(coverage, 1f - coverage) * 14f).coerceIn(0f, 1f)
+                    if (rimFade > 0.01f) {
+                        drawPath(
+                            path = cardPath,
+                            color = (if (isDark) Color.White else Color.Black)
+                                .copy(alpha = (if (isDark) 0.11f else 0.055f) * rimFade),
+                            style = Stroke(width = 0.65.dp.toPx())
+                        )
+                    }
                 }
             }
 
@@ -185,22 +351,20 @@ fun PageTurnTransitionOverlay(
                 val topFoldX = (foldX - h * tiltFactor * 0.5f).coerceIn(-w * 0.2f, w * 1.15f)
                 val bottomFoldX = (foldX + h * tiltFactor * 0.5f).coerceIn(-w * 0.2f, w * 1.15f)
 
-                val frontPath = Path().apply {
-                    if (isForward) {
-                        moveTo(0f, 0f)
-                        lineTo(topFoldX, 0f)
-                        lineTo(bottomFoldX, h)
-                        lineTo(0f, h)
-                        close()
-                    } else {
-                        moveTo(topFoldX, 0f)
-                        lineTo(w, 0f)
-                        lineTo(w, h)
-                        lineTo(bottomFoldX, h)
-                        close()
-                    }
+                curlFrontPath.reset()
+                if (isForward) {
+                    curlFrontPath.moveTo(0f, 0f)
+                    curlFrontPath.lineTo(topFoldX, 0f)
+                    curlFrontPath.lineTo(bottomFoldX, h)
+                    curlFrontPath.lineTo(0f, h)
+                } else {
+                    curlFrontPath.moveTo(topFoldX, 0f)
+                    curlFrontPath.lineTo(w, 0f)
+                    curlFrontPath.lineTo(w, h)
+                    curlFrontPath.lineTo(bottomFoldX, h)
                 }
-                clipPath(frontPath) {
+                curlFrontPath.close()
+                clipPath(curlFrontPath) {
                     drawImage(image = imageBitmap, dstSize = dstSize)
                 }
 
@@ -210,14 +374,13 @@ fun PageTurnTransitionOverlay(
                 if (p > 0.005f) {
                     if (isForward) {
                         // Forward turn (right -> left): shadow casts to RIGHT of fold, curl back lies to LEFT of fold
-                        val shadowPath = Path().apply {
-                            moveTo(topFoldX, 0f)
-                            lineTo(topFoldX + shadowSpread, 0f)
-                            lineTo(bottomFoldX + shadowSpread, h)
-                            lineTo(bottomFoldX, h)
-                            close()
-                        }
-                        clipPath(shadowPath) {
+                        curlShadowPath.reset()
+                        curlShadowPath.moveTo(topFoldX, 0f)
+                        curlShadowPath.lineTo(topFoldX + shadowSpread, 0f)
+                        curlShadowPath.lineTo(bottomFoldX + shadowSpread, h)
+                        curlShadowPath.lineTo(bottomFoldX, h)
+                        curlShadowPath.close()
+                        clipPath(curlShadowPath) {
                             val sx = min(topFoldX, bottomFoldX)
                             drawRect(
                                 brush = Brush.horizontalGradient(
@@ -236,13 +399,12 @@ fun PageTurnTransitionOverlay(
 
                         val backLeftTop = topFoldX - curlRadius
                         val backLeftBottom = bottomFoldX - curlRadius
-                        val curlBackPath = Path().apply {
-                            moveTo(backLeftTop, 0f)
-                            lineTo(topFoldX, 0f)
-                            lineTo(bottomFoldX, h)
-                            lineTo(backLeftBottom, h)
-                            close()
-                        }
+                        curlBackPath.reset()
+                        curlBackPath.moveTo(backLeftTop, 0f)
+                        curlBackPath.lineTo(topFoldX, 0f)
+                        curlBackPath.lineTo(bottomFoldX, h)
+                        curlBackPath.lineTo(backLeftBottom, h)
+                        curlBackPath.close()
                         clipPath(curlBackPath) {
                             val bx = min(backLeftTop, backLeftBottom)
                             val bxEnd = max(topFoldX, bottomFoldX)
@@ -277,14 +439,13 @@ fun PageTurnTransitionOverlay(
                     } else {
                         // Backward turn (left -> right): shadow casts to LEFT of fold onto revealed prev page,
                         // and 3D curled cylinder strip rises to the RIGHT of fold!
-                        val shadowPath = Path().apply {
-                            moveTo(topFoldX - shadowSpread, 0f)
-                            lineTo(topFoldX, 0f)
-                            lineTo(bottomFoldX, h)
-                            lineTo(bottomFoldX - shadowSpread, h)
-                            close()
-                        }
-                        clipPath(shadowPath) {
+                        curlShadowPath.reset()
+                        curlShadowPath.moveTo(topFoldX - shadowSpread, 0f)
+                        curlShadowPath.lineTo(topFoldX, 0f)
+                        curlShadowPath.lineTo(bottomFoldX, h)
+                        curlShadowPath.lineTo(bottomFoldX - shadowSpread, h)
+                        curlShadowPath.close()
+                        clipPath(curlShadowPath) {
                             val sx = min(topFoldX, bottomFoldX) - shadowSpread
                             val sxEnd = max(topFoldX, bottomFoldX)
                             drawRect(
@@ -304,13 +465,12 @@ fun PageTurnTransitionOverlay(
 
                         val backRightTop = topFoldX + curlRadius
                         val backRightBottom = bottomFoldX + curlRadius
-                        val curlBackPath = Path().apply {
-                            moveTo(topFoldX, 0f)
-                            lineTo(backRightTop, 0f)
-                            lineTo(backRightBottom, h)
-                            lineTo(bottomFoldX, h)
-                            close()
-                        }
+                        curlBackPath.reset()
+                        curlBackPath.moveTo(topFoldX, 0f)
+                        curlBackPath.lineTo(backRightTop, 0f)
+                        curlBackPath.lineTo(backRightBottom, h)
+                        curlBackPath.lineTo(bottomFoldX, h)
+                        curlBackPath.close()
                         clipPath(curlBackPath) {
                             val bx = min(topFoldX, bottomFoldX)
                             val bxEnd = max(backRightTop, backRightBottom)

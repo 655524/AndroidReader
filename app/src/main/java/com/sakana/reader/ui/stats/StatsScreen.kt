@@ -1,11 +1,8 @@
 package com.sakana.reader.ui.stats
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -13,7 +10,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +18,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -109,10 +104,11 @@ import com.sakana.reader.data.local.BookEntity
 import com.sakana.reader.data.local.DailyBookReadingEntity
 import com.sakana.reader.data.local.DailyReadingEntity
 import com.sakana.reader.ui.components.AnchorBoundsPx
+import com.sakana.reader.ui.components.morphTriggerVisibility
+import com.sakana.reader.ui.components.MorphIconMotion
 import com.sakana.reader.ui.components.BookCoverView
 import com.sakana.reader.ui.components.LiquidGlassCircleButton
 import com.sakana.reader.ui.components.LocalStableStatusBarTop
-import com.sakana.reader.ui.components.rememberApplePressScale
 import com.sakana.reader.ui.theme.ReaderTheme
 import java.time.LocalDate
 import java.time.YearMonth
@@ -130,6 +126,7 @@ fun StatsScreen(
     totalAnnotationsCount: Int,
     onOpenBook: (BookEntity) -> Unit,
     onOpenSettingsClick: (AnchorBoundsPx?) -> Unit,
+    isSettingsExpanded: Boolean = false,
 ) {
     val colors = ReaderTheme.colors
     val today = remember { LocalDate.now() }
@@ -282,7 +279,9 @@ fun StatsScreen(
                         size = 40.dp,
                         iconSize = 20.dp,
                         onClick = { onOpenSettingsClick(settingsBtnBounds) },
-                        modifier = Modifier.onGloballyPositioned { coords ->
+                        modifier = Modifier
+                            .morphTriggerVisibility(isSettingsExpanded, MorphIconMotion.PillPress)
+                            .onGloballyPositioned { coords ->
                             val pos = coords.positionInRoot()
                             settingsBtnBounds = AnchorBoundsPx(
                                 left = pos.x,
@@ -542,12 +541,12 @@ private fun StatsModeTogglePill(
         }
     }
 
-    val thumbScaleX by animateFloatAsState(
+    val thumbScaleXState = animateFloatAsState(
         targetValue = if (isPressed) 1.08f else 1f,
         animationSpec = spring(dampingRatio = 0.66f, stiffness = 480f),
         label = "stats_pill_sx"
     )
-    val thumbScaleY by animateFloatAsState(
+    val thumbScaleYState = animateFloatAsState(
         targetValue = if (isPressed) 1.05f else 1f,
         animationSpec = spring(dampingRatio = 0.66f, stiffness = 480f),
         label = "stats_pill_sy"
@@ -641,8 +640,8 @@ private fun StatsModeTogglePill(
                 .fillMaxHeight()
                 .graphicsLayer {
                     translationX = thumbFraction.value * slotWidthPx
-                    scaleX = thumbScaleX
-                    scaleY = thumbScaleY
+                    scaleX = thumbScaleXState.value
+                    scaleY = thumbScaleYState.value
                 }
                 .clip(CircleShape)
                 .background(activeBg)
@@ -1573,6 +1572,8 @@ private fun CumulativeAreaLinePlot(
                         .width(plotWidthDp)
                         .fillMaxHeight()
                 ) {
+                    val linePath = remember { Path() }
+                    val fillPath = remember { Path() }
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val w = size.width
                         val h = size.height
@@ -1590,8 +1591,8 @@ private fun CumulativeAreaLinePlot(
                         }
 
                         if (normalizedValues.isNotEmpty()) {
-                            val linePath = Path()
-                            val fillPath = Path()
+                            linePath.reset()
+                            fillPath.reset()
 
                             fun ptX(i: Int): Float = (i.toFloat() / safeDays.toFloat()) * w
                             fun ptY(i: Int): Float = topPadPx + usableHPx * (1f - normalizedValues[i].coerceIn(0f, 1f))

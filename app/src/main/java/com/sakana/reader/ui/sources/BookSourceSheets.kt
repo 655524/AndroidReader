@@ -87,6 +87,7 @@ import com.sakana.reader.engine.OnlineBookDetail
 import com.sakana.reader.engine.OnlineBookSearchResult
 import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
+import com.sakana.reader.ui.components.MorphTriggerStyle
 import com.sakana.reader.ui.components.toAnchorBoundsPx
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.CancellationException
@@ -163,6 +164,7 @@ fun BookSourceManagerSheet(
         expandedWidth = 352.dp,
         expandedHeight = 580.dp,
         expandedCornerRadius = 28.dp,
+        triggerStyle = if (scrimAlphaBoost) MorphTriggerStyle.RowCard else MorphTriggerStyle.CircleGlass,
         preferHorizontalCenter = true,
         scrimAlphaBoost = scrimAlphaBoost,
         onDismiss = onDismiss,
@@ -642,6 +644,7 @@ fun BookSourceManagerSheet(
         expandedWidth = 296.dp,
         expandedHeight = 186.dp,
         expandedCornerRadius = 26.dp,
+        triggerStyle = MorphTriggerStyle.RowCard,
         scrimAlphaBoost = true,
         onDismiss = { showClearConfirm = false },
     ) {
@@ -783,6 +786,7 @@ fun OnlineBookDetailSheet(
         expandedWidth = 360.dp,
         expandedHeight = 608.dp,
         expandedCornerRadius = 30.dp,
+        triggerStyle = MorphTriggerStyle.RowCard,
         preferHorizontalCenter = true,
         scrimAlphaBoost = true,
         onDismiss = {

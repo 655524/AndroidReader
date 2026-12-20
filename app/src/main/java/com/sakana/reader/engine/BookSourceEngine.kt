@@ -71,6 +71,20 @@ data class EpubChapterPayload(
  *   basic XPath, JSONPath ($.data.list[*]), regex replacements (##pattern##rep), || / && combinators,
  *   GET/POST searchUrl with UTF-8/GBK encoding, redirect-aware relative URL resolution, and multi-page TOC/content.
  */
+private val BS_TEMPLATE_EXPR_REGEX = Regex("""\{\{(.+?)\}\}""")
+private val BS_TAG_TOKEN_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9_-]{0,24}$")
+private val BS_EXCL_INDEX_REGEX = Regex("^[0-9,:\\-]+$")
+private val BS_DOT_INDEX_REGEX = Regex("^-?[0-9]+(:-?[0-9]+)?(,-?[0-9]+)*$")
+private val BS_BRACKET_INDEX_REGEX = Regex("""^(.+?)\[([!0-9,:\-]+)\]$""")
+private val BS_WHITESPACE_REGEX = Regex("\\s+")
+private val BS_XPATH_CLASS_REGEX = Regex("""\[@class=['"]([^'"]+)['"]\]""")
+private val BS_XPATH_ID_REGEX = Regex("""\[@id=['"]([^'"]+)['"]\]""")
+private val BS_XPATH_ATTR_REGEX = Regex("""\[@([a-zA-Z0-9_-]+)=['"]([^'"]+)['"]\]""")
+private val BS_XPATH_INDEX_REGEX = Regex("""\[(\d+)\]""")
+private val BS_CHARSET_REGEX = Regex("""charset\s*=\s*['"]?([a-zA-Z0-9._-]+)""", RegexOption.IGNORE_CASE)
+private val BS_JS_BLOCK_REGEX = Regex("<js>[\\s\\S]*?</js>", RegexOption.IGNORE_CASE)
+private val BS_AUTHOR_PREFIX_REGEX = Regex("^(作者|著|文|Author)[：:\\s]+", RegexOption.IGNORE_CASE)
+
 object BookSourceEngine {
 
     private const val DEFAULT_USER_AGENT =
@@ -685,7 +699,7 @@ object BookSourceEngine {
 
         // Template syntax like "https://example.com/book/{{$.id}}/"
         if (cleaned.contains("{{") && cleaned.contains("}}") && !cleaned.startsWith("@js:")) {
-            val replaced = Regex("""\{\{(.+?)\}\}""").replace(cleaned) { mr ->
+            val replaced = BS_TEMPLATE_EXPR_REGEX.replace(cleaned) { mr ->
                 val inner = mr.groupValues[1].trim()
                 if (inner.startsWith("java.") || inner.startsWith("source.") || inner.startsWith("cookie.")) {
                     ""
@@ -831,7 +845,7 @@ object BookSourceEngine {
         )
         if (low in known) return low
         // Simple single attribute name without CSS syntax chars (like . # [ > : space)
-        if (token.matches(Regex("^[a-zA-Z][a-zA-Z0-9_-]{0,24}$")) &&
+        if (token.matches(BS_TAG_TOKEN_REGEX) &&
             token.lowercase() !in setOf("a", "p", "div", "span", "li", "ul", "ol", "dd", "dt", "dl", "tr", "td", "h1", "h2", "h3", "h4", "img", "meta", "section", "article", "children")
         ) {
             return token
@@ -948,20 +962,20 @@ object BookSourceEngine {
         var isExclude = false
 
         val exclIdx = segment.lastIndexOf('!')
-        if (exclIdx > 0 && segment.substring(exclIdx + 1).matches(Regex("^[0-9,:\\-]+$"))) {
+        if (exclIdx > 0 && segment.substring(exclIdx + 1).matches(BS_EXCL_INDEX_REGEX)) {
             selectorPart = segment.substring(0, exclIdx)
             indexSpec = segment.substring(exclIdx + 1)
             isExclude = true
         } else {
             val dotIdx = segment.lastIndexOf('.')
-            if (dotIdx > 0 && segment.substring(dotIdx + 1).matches(Regex("^-?[0-9]+(:-?[0-9]+)?(,-?[0-9]+)*$"))) {
+            if (dotIdx > 0 && segment.substring(dotIdx + 1).matches(BS_DOT_INDEX_REGEX)) {
                 selectorPart = segment.substring(0, dotIdx)
                 indexSpec = segment.substring(dotIdx + 1)
             }
         }
 
         // Handle bracket index like "div.item[0]" or "li[1:10]"
-        val bracketMatch = Regex("""^(.+?)\[([!0-9,:\-]+)\]$""").find(selectorPart)
+        val bracketMatch = BS_BRACKET_INDEX_REGEX.find(selectorPart)
         if (bracketMatch != null && indexSpec == null) {
             selectorPart = bracketMatch.groupValues[1]
             val inner = bracketMatch.groupValues[2]
@@ -991,7 +1005,7 @@ object BookSourceEngine {
         if (token.isEmpty()) return ""
         return when {
             token.startsWith("class.") -> {
-                val cls = token.removePrefix("class.").trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                val cls = token.removePrefix("class.").trim().split(BS_WHITESPACE_REGEX).filter { it.isNotEmpty() }
                 if (cls.isEmpty()) "" else cls.joinToString(".") { ".$it" }.replace("..", ".")
             }
             token.startsWith("id.") -> "#${token.removePrefix("id.").trim()}"
@@ -1046,12 +1060,12 @@ object BookSourceEngine {
             }
         }
         val css = s
-            .replace(Regex("""\[@class=['"]([^'"]+)['"]\]""")) { mr ->
-                mr.groupValues[1].trim().split(Regex("\\s+")).joinToString("") { ".$it" }
+            .replace(BS_XPATH_CLASS_REGEX) { mr ->
+                mr.groupValues[1].trim().split(BS_WHITESPACE_REGEX).joinToString("") { ".$it" }
             }
-            .replace(Regex("""\[@id=['"]([^'"]+)['"]\]""")) { "#${it.groupValues[1]}" }
-            .replace(Regex("""\[@([a-zA-Z0-9_-]+)=['"]([^'"]+)['"]\]""")) { "[${it.groupValues[1]}=${it.groupValues[2]}]" }
-            .replace(Regex("""\[(\d+)\]""")) { ":nth-of-type(${it.groupValues[1]})" }
+            .replace(BS_XPATH_ID_REGEX) { "#${it.groupValues[1]}" }
+            .replace(BS_XPATH_ATTR_REGEX) { "[${it.groupValues[1]}=${it.groupValues[2]}]" }
+            .replace(BS_XPATH_INDEX_REGEX) { ":nth-of-type(${it.groupValues[1]})" }
             .replace("//", " ")
             .replace("/", " > ")
             .trim()
@@ -1361,11 +1375,11 @@ object BookSourceEngine {
     private fun decodeBytesSmart(bytes: ByteArray, contentType: String?, preferredCharset: String): String {
         if (bytes.isEmpty()) return ""
         val headerCs = contentType?.let {
-            Regex("charset\\s*=\\s*['\"]?([a-zA-Z0-9._-]+)", RegexOption.IGNORE_CASE)
+            BS_CHARSET_REGEX
                 .find(it)?.groupValues?.getOrNull(1)
         }
         val sniffHead = String(bytes, 0, minOf(bytes.size, 4096), Charsets.ISO_8859_1)
-        val metaCs = Regex("""charset\s*=\s*['"]?([a-zA-Z0-9._-]+)""", RegexOption.IGNORE_CASE)
+        val metaCs = BS_CHARSET_REGEX
             .find(sniffHead)?.groupValues?.getOrNull(1)
 
         val chosenName = headerCs ?: metaCs ?: preferredCharset
@@ -1400,7 +1414,7 @@ object BookSourceEngine {
     private fun stripJsSuffix(rule: String): String {
         var s = rule.trim()
         // Remove <js>...</js> blocks
-        s = s.replace(Regex("<js>[\\s\\S]*?</js>", RegexOption.IGNORE_CASE), "").trim()
+        s = s.replace(BS_JS_BLOCK_REGEX, "").trim()
         // Strip @js:... suffix while keeping static prefix if present
         val jsIdx = s.indexOf("@js:", ignoreCase = true)
         if (jsIdx >= 0) {
@@ -1507,7 +1521,7 @@ object BookSourceEngine {
     }
 
     private fun cleanInlineText(s: String): String =
-        s.replace(Regex("\\s+"), " ").trim()
+        s.replace(BS_WHITESPACE_REGEX, " ").trim()
 
     private fun cleanBlockText(s: String): String =
         s.replace("\r\n", "\n")
@@ -1518,7 +1532,7 @@ object BookSourceEngine {
 
     private fun cleanAuthor(raw: String): String =
         cleanInlineText(raw)
-            .replace(Regex("^(作者|著|文|Author)[：:\\s]+", RegexOption.IGNORE_CASE), "")
+            .replace(BS_AUTHOR_PREFIX_REGEX, "")
             .trim()
 
     private fun extractRuleObject(

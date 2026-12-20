@@ -489,16 +489,22 @@ fun resolveBuiltInFont(fontId: String): BuiltInFontOption {
 data class ReaderSettings(
     val presetTheme: ReaderPresetTheme = ReaderPresetTheme.ORIGINAL,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
-    val pageTurnMode: PageTurnMode = PageTurnMode.FAST_FADE,
+    val pageTurnMode: PageTurnMode = PageTurnMode.SLIDE,
     val fontSizeSp: Float = 18f,
     val fontFamilyId: String = "serif",
     val boldText: Boolean = false,
     val lineHeight: Float = 1.65f,
+    val paragraphSpacingEm: Float = 0.60f,
     val letterSpacingEm: Float = 0.02f,
     val wordSpacingEm: Float = 0.0f,
-    val marginHorizontalDp: Float = 22f,
-    val marginVerticalDp: Float = 18f,
+    val marginHorizontalDp: Float = 43f,
+    val marginVerticalDp: Float = 32f,
+    val fontWeightValue: Int = 400,
     val justifyText: Boolean = true,
+    val cjkLatinAutoSpacing: Boolean = true,
+    val cjkPunctuationCompression: Boolean = true,
+    val firstLineIndent: Boolean = false,
+    val chineseScriptMode: Int = 0, // 0=原文, 1=简体, 2=繁体
     val twoColumnLandscape: Boolean = true,
     val brightnessOverride: Float = -1f, // -1f = follow system
     val lineGuideEnabled: Boolean = false,
@@ -585,9 +591,4 @@ data class ReadingJumpPoint(
     val pageIndex: Int,
     val scrollFraction: Float,
     val globalPage: Int = 1,
-)
-
-data class SeriesGroup(
-    val seriesName: String,
-    val books: List<com.sakana.reader.data.local.BookEntity>,
 )

@@ -44,10 +44,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FontDownload
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Remove
@@ -63,7 +61,11 @@ import androidx.compose.material3.TextButton
 import com.kyant.backdrop.Backdrop
 import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
+import com.sakana.reader.ui.components.AnimatedLiquidDotsIcon
+import com.sakana.reader.ui.components.LocalActiveBookActionId
+import com.sakana.reader.ui.components.MorphIconMotion
 import com.sakana.reader.ui.components.SquircleShape
+import com.sakana.reader.ui.components.morphTriggerVisibility
 import com.sakana.reader.ui.components.toAnchorBoundsPx
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -99,7 +101,6 @@ import com.sakana.reader.data.model.CustomFontItem
 import com.sakana.reader.data.model.DayStreakStatus
 import com.sakana.reader.data.model.ReaderSettings
 import com.sakana.reader.data.model.ReadingStatsSummary
-import com.sakana.reader.data.model.TapZoneAction
 import com.sakana.reader.data.model.normalizeTapZones
 import com.sakana.reader.ui.components.BookCoverSnapshotBounds
 import com.sakana.reader.ui.components.BookCoverView
@@ -109,6 +110,7 @@ import com.sakana.reader.ui.components.LocalBookCoverBoundsRegistry
 import com.sakana.reader.ui.components.LocalStableStatusBarTop
 import com.sakana.reader.ui.components.rememberAdaptiveCoverCardColors
 import com.sakana.reader.ui.components.rememberApplePressScale
+import com.sakana.reader.ui.components.rememberApplePressScaleState
 import com.sakana.reader.ui.reader.CustomHighlightMiniDotsBadge
 import com.sakana.reader.ui.reader.TapZonesMiniGridBadge
 import com.sakana.reader.ui.theme.ReaderTheme
@@ -129,6 +131,7 @@ fun HomeScreen(
     onUpdateYearlyGoal: (Int) -> Unit,
     onGoToLibrary: () -> Unit,
     onDarkButtonBoundsChanged: (topY: Float, bottomY: Float) -> Unit = { _, _ -> },
+    isSettingsExpanded: Boolean = false,
 ) {
     val colors = ReaderTheme.colors
     val listState = rememberLazyListState()
@@ -234,7 +237,9 @@ fun HomeScreen(
                             onClick = { onOpenSettingsClick(settingsAnchor) },
                             size = 40.dp,
                             iconSize = 20.dp,
-                            modifier = Modifier.onGloballyPositioned { coords ->
+                            modifier = Modifier
+                                .morphTriggerVisibility(isSettingsExpanded, MorphIconMotion.PillPress)
+                                .onGloballyPositioned { coords ->
                                 val pos = coords.positionInRoot()
                                 settingsAnchor = AnchorBoundsPx(
                                     left = pos.x,
@@ -510,19 +515,20 @@ private fun MiniReadingGoalRing(
 ) {
     val colors = ReaderTheme.colors
     val progress = (todayMinutes.toFloat() / goalMinutes.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val animatedRingProgress by animateFloatAsState(
+    val animatedRingProgressState = animateFloatAsState(
         targetValue = progress,
         animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
         label = "mini_ring_progress"
     )
     val ringInteraction = remember { MutableInteractionSource() }
-    val ringScale = rememberApplePressScale(ringInteraction, pressedScale = 0.92f)
+    val ringScaleState = rememberApplePressScaleState(ringInteraction, pressedScale = 0.92f)
     Box(
         modifier = Modifier
             .size(40.dp)
             .graphicsLayer {
-                scaleX = ringScale
-                scaleY = ringScale
+                val s = ringScaleState.value
+                scaleX = s
+                scaleY = s
             }
             .clip(CircleShape)
             .background(colors.cardSurface)
@@ -537,11 +543,12 @@ private fun MiniReadingGoalRing(
                 useCenter = false,
                 style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
             )
-            if (animatedRingProgress > 0f) {
+            val ringProgress = animatedRingProgressState.value
+            if (ringProgress > 0f) {
                 drawArc(
                     color = colors.accentBlue,
                     startAngle = -90f,
-                    sweepAngle = 360f * animatedRingProgress,
+                    sweepAngle = 360f * ringProgress,
                     useCenter = false,
                     style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
                 )
@@ -682,9 +689,8 @@ private fun ContinueReadingCard(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreHoriz,
-                    contentDescription = "更多",
+                AnimatedLiquidDotsIcon(
+                    expanded = LocalActiveBookActionId.current == book.id,
                     tint = Color.White.copy(alpha = 0.92f),
                 )
             }
@@ -805,9 +811,8 @@ private fun PreviouslyReadCard(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreHoriz,
-                    contentDescription = "更多",
+                AnimatedLiquidDotsIcon(
+                    expanded = LocalActiveBookActionId.current == book.id,
                     tint = colors.labelSecondary,
                 )
             }
@@ -966,7 +971,7 @@ private fun ReadingGoalsSection(
 ) {
     val colors = ReaderTheme.colors
     val targetFraction = (stats.todaySeconds.toFloat() / (stats.dailyGoalMinutes * 60).coerceAtLeast(1)).coerceIn(0f, 1f)
-    val animatedSweep by animateFloatAsState(
+    val animatedSweepState = animateFloatAsState(
         targetValue = targetFraction,
         animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
         label = "goal_arc_sweep"
@@ -1024,7 +1029,7 @@ private fun ReadingGoalsSection(
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                 )
 
-                if (animatedSweep > 0.002f) {
+                if (animatedSweepState.value > 0.002f) {
                     drawArc(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
@@ -1034,7 +1039,7 @@ private fun ReadingGoalsSection(
                             )
                         ),
                         startAngle = startAngle,
-                        sweepAngle = totalSweep * animatedSweep,
+                        sweepAngle = totalSweep * animatedSweepState.value,
                         useCenter = false,
                         topLeft = topLeft,
                         size = arcSize,
@@ -1216,7 +1221,7 @@ private fun ReadingGoalsSection(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = 4.dp)
         ) {
-            items(slotCount) { idx ->
+            items(slotCount, key = { it }) { idx ->
                 val finishedBook = finishedThisYearBooks.getOrNull(idx)
                 if (finishedBook != null) {
                     BookCoverView(
@@ -1487,6 +1492,34 @@ fun HomeSettingsSheet(
 
             HorizontalDivider(color = glassDivider, thickness = 0.6.dp)
 
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.accentBlue)
+                        .clickable(onClick = onImportBooks)
+                        .padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("导入电子书 / PDF", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(glassChipBg)
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(14.dp))
+                        .clickable(onClick = onImportGuide)
+                        .padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("生成全格式样书", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            HorizontalDivider(color = glassDivider, thickness = 0.6.dp)
+
             // Reading interaction controls: 9-zone tap editor + volume key paging
             var tapZoneArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
             var highlightArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -1500,6 +1533,7 @@ fun HomeSettingsSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(glassChipBg)
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                        .onGloballyPositioned { tapZoneArrowCoords = it }
                         .clickable {
                             val anchor = tapZoneArrowCoords.toAnchorBoundsPx()
                             onOpenTapZoneEditor(anchor)
@@ -1544,7 +1578,6 @@ fun HomeSettingsSheet(
                             tint = colors.labelTertiary,
                             modifier = Modifier
                                 .size(18.dp)
-                                .onGloballyPositioned { tapZoneArrowCoords = it }
                         )
                     }
                 }
@@ -1603,6 +1636,7 @@ fun HomeSettingsSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(glassChipBg)
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                        .onGloballyPositioned { highlightArrowCoords = it }
                         .clickable {
                             val anchor = highlightArrowCoords.toAnchorBoundsPx()
                             onOpenHighlightColorEditor(anchor)
@@ -1647,7 +1681,6 @@ fun HomeSettingsSheet(
                             tint = colors.labelTertiary,
                             modifier = Modifier
                                 .size(18.dp)
-                                .onGloballyPositioned { highlightArrowCoords = it }
                         )
                     }
                 }
@@ -1659,6 +1692,7 @@ fun HomeSettingsSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(glassChipBg)
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                        .onGloballyPositioned { bookSourceArrowCoords = it }
                         .clickable {
                             val anchor = bookSourceArrowCoords.toAnchorBoundsPx()
                             onOpenBookSourceManager(anchor)
@@ -1698,7 +1732,6 @@ fun HomeSettingsSheet(
                         tint = colors.labelTertiary,
                         modifier = Modifier
                             .size(18.dp)
-                            .onGloballyPositioned { bookSourceArrowCoords = it }
                     )
                 }
 
@@ -1709,6 +1742,7 @@ fun HomeSettingsSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(glassChipBg)
                         .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
+                        .onGloballyPositioned { onboardingArrowCoords = it }
                         .clickable {
                             val anchor = onboardingArrowCoords.toAnchorBoundsPx()
                             onOpenOnboarding(anchor)
@@ -1736,7 +1770,7 @@ fun HomeSettingsSheet(
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "快速了解书源打包、9 宫格、高亮与全屏 PDF",
+                                text = "打开内置教程书，实操体验翻页、排版与高亮",
                                 color = colors.labelSecondary,
                                 fontSize = 11.sp
                             )
@@ -1748,7 +1782,6 @@ fun HomeSettingsSheet(
                         tint = colors.labelTertiary,
                         modifier = Modifier
                             .size(18.dp)
-                            .onGloballyPositioned { onboardingArrowCoords = it }
                     )
                 }
             }
@@ -1799,37 +1832,10 @@ fun HomeSettingsSheet(
                 }
             }
 
-            HorizontalDivider(color = glassDivider, thickness = 0.6.dp)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(colors.accentBlue)
-                        .clickable(onClick = onImportBooks)
-                        .padding(vertical = 13.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("导入 EPUB / PDF", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(glassChipBg)
-                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(14.dp))
-                        .clickable(onClick = onImportGuide)
-                        .padding(vertical = 13.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("生成离线体验指南", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-
             val ctx = LocalContext.current
             val crashLogFile = remember { java.io.File(ctx.filesDir, "last_crash.log") }
             if (crashLogFile.exists()) {
+                HorizontalDivider(color = glassDivider, thickness = 0.6.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()

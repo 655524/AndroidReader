@@ -43,11 +43,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,13 +66,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,8 +88,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -121,7 +114,6 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.sakana.reader.data.local.AnnotationEntity
 import com.sakana.reader.data.local.BookEntity
 import com.sakana.reader.data.local.BookmarkEntity
-import com.sakana.reader.data.model.AppearanceMode
 import com.sakana.reader.data.model.BookSearchMatch
 import com.sakana.reader.data.model.CustomFontItem
 import com.sakana.reader.data.model.CustomHighlightColor
@@ -140,8 +132,8 @@ import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.AppleSlimSlider
 import com.sakana.reader.ui.components.LiquidGlassCircleButton
 import com.sakana.reader.ui.components.LiquidGlassSurface
-import com.sakana.reader.ui.components.rememberApplePressScale
 import com.sakana.reader.ui.components.sharePlainText
+import com.sakana.reader.ui.onboarding.ReaderInteractiveTutorialOverlay
 import com.sakana.reader.ui.theme.AndroidReaderTheme
 import com.sakana.reader.ui.theme.ReaderTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -179,8 +171,12 @@ fun EpubReaderScreen(
     onApplyPreset: (ReaderPresetTheme) -> Unit,
     onImportFont: () -> Unit,
     onShowMessage: (String) -> Unit,
+    isToastVisible: Boolean = false,
+    onDismissToastImmediate: () -> Unit = {},
     suppressSystemBarHide: Boolean = false,
     onRegisterVolumeKeyHandler: (((Boolean) -> Boolean)?) -> Unit = {},
+    interactiveTutorialActive: Boolean = false,
+    onFinishInteractiveTutorial: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val hostView = LocalView.current
@@ -379,6 +375,7 @@ fun EpubReaderScreen(
     var turnLiftJob by remember { mutableStateOf<Job?>(null) }
     var isLiveDraggingTurn by remember { mutableStateOf(false) }
     var liveDragProgress by remember { mutableFloatStateOf(0f) }
+    var turnUnderlayCoverAlpha by remember { mutableFloatStateOf(0f) }
     var isTurning by remember { mutableStateOf(false) }
     var isAnimatingTurn by remember { mutableStateOf(false) }
 
@@ -388,6 +385,8 @@ fun EpubReaderScreen(
     // Chromium frame-commit & chapter-load synchronization so page turns and cancel-rebounds NEVER flash!
     val frameCommitSeq = remember { AtomicInteger(0) }
     val frameCommitWaiters = remember { ConcurrentHashMap<Int, CompletableDeferred<Unit>>() }
+    val chapterLoadSeq = remember { AtomicInteger(0) }
+    var activeChapterLoadToken by remember { mutableIntStateOf(0) }
     var pendingChapterLoadDeferred by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
 
     suspend fun awaitWebViewVisualCommit(wv: WebView, timeoutMs: Long = 380L) {
@@ -441,6 +440,7 @@ fun EpubReaderScreen(
     }
 
     val latestSettings by rememberUpdatedState(settings)
+    val latestIsToastVisible by rememberUpdatedState(isToastVisible)
     val latestMetadata by rememberUpdatedState(metadata)
     val latestAnnotations by rememberUpdatedState(annotations)
     val latestResolvedDark by rememberUpdatedState(resolvedDark)
@@ -636,8 +636,13 @@ fun EpubReaderScreen(
         // Temporarily unmount any active floating Liquid Glass overlays (such as the bottom
         // "返回第X页" pill) for 2 frames before PixelCopy so they NEVER get baked into the
         // backdrop bitmap and cause recursive brightness/contrast amplification!
-        if (isAnyGlassOverlayVisible()) {
-            suppressOverlaysForCleanCapture = true
+        val hadOverlay = isAnyGlassOverlayVisible()
+        val hadToast = latestIsToastVisible
+        if (hadToast) {
+            onDismissToastImmediate()
+        }
+        if (hadOverlay || hadToast) {
+            if (hadOverlay) suppressOverlaysForCleanCapture = true
             scope.launch {
                 withFrameNanos { }
                 withFrameNanos { }
@@ -704,24 +709,36 @@ fun EpubReaderScreen(
             onCaptured(null)
             return
         }
-        val rect = Rect(0, 0, decor.width, decor.height)
-        runCatching {
-            val bmp = Bitmap.createBitmap(rect.width(), rect.height(), Bitmap.Config.ARGB_8888)
-            PixelCopy.request(
-                window,
-                rect,
-                bmp,
-                { copyResult ->
-                    if (copyResult == PixelCopy.SUCCESS) {
-                        onCaptured(bmp)
-                    } else {
-                        onCaptured(null)
-                    }
-                },
-                Handler(Looper.getMainLooper())
-            )
-        }.onFailure {
-            onCaptured(null)
+        fun runCopy() {
+            val rect = Rect(0, 0, decor.width, decor.height)
+            runCatching {
+                val bmp = Bitmap.createBitmap(rect.width(), rect.height(), Bitmap.Config.ARGB_8888)
+                PixelCopy.request(
+                    window,
+                    rect,
+                    bmp,
+                    { copyResult ->
+                        if (copyResult == PixelCopy.SUCCESS) {
+                            onCaptured(bmp)
+                        } else {
+                            onCaptured(null)
+                        }
+                    },
+                    Handler(Looper.getMainLooper())
+                )
+            }.onFailure {
+                onCaptured(null)
+            }
+        }
+        if (latestIsToastVisible) {
+            onDismissToastImmediate()
+            scope.launch {
+                withFrameNanos { }
+                withFrameNanos { }
+                runCopy()
+            }
+        } else {
+            runCopy()
         }
     }
 
@@ -779,6 +796,7 @@ fun EpubReaderScreen(
         val m = latestMetadata ?: return
         val clamped = chapterIdx.coerceIn(0, (m.chapters.size - 1).coerceAtLeast(0))
         val file = EpubEngine.getChapterFile(m, clamped) ?: return
+        activeChapterLoadToken = chapterLoadSeq.incrementAndGet()
         currentChapterIndex = clamped
         pendingInitialPage = initialPage
         pendingInitialFraction = initialFraction
@@ -831,6 +849,7 @@ fun EpubReaderScreen(
                     turnLiftAnim.snapTo(0f)
                     isLiveDraggingTurn = false
                     liveDragProgress = 0f
+                    turnUnderlayCoverAlpha = 0f
                     if (snap != null) {
                         turnSnapshot = snap
                         turnForward = forward
@@ -912,7 +931,7 @@ fun EpubReaderScreen(
             isFixedLayout = m.layoutMode == EpubLayoutMode.FIXED,
             twoColumnLandscape = targetSettings.twoColumnLandscape,
             isLandscape = targetLandscape,
-            marginHorizontalPx = targetSettings.marginHorizontalDp.roundToInt().coerceIn(8, 52),
+            marginHorizontalPx = targetSettings.marginHorizontalDp.roundToInt().coerceIn(8, 72),
             marginVerticalPx = targetSettings.marginVerticalDp.roundToInt().coerceIn(0, 64),
             hasPrevChapter = currentChapterIndex > 0,
             hasNextChapter = currentChapterIndex < m.chapters.lastIndex,
@@ -924,6 +943,10 @@ fun EpubReaderScreen(
             initialHighlightId = pendingHighlightId,
             searchHighlightTerm = pendingSearchTerm,
             searchOccurrence = pendingSearchOccurrence,
+            chapterLoadToken = activeChapterLoadToken,
+            cjkAutoSpacing = targetSettings.cjkLatinAutoSpacing,
+            cjkPunctuationCompression = targetSettings.cjkPunctuationCompression,
+            chineseScriptMode = targetSettings.chineseScriptMode,
         )
         pendingInitialPage = 0
         pendingInitialFraction = 0f
@@ -942,11 +965,17 @@ fun EpubReaderScreen(
         settings.fontFamilyId,
         settings.boldText,
         settings.lineHeight,
+        settings.paragraphSpacingEm,
         settings.letterSpacingEm,
         settings.wordSpacingEm,
         settings.marginHorizontalDp,
         settings.marginVerticalDp,
+        settings.fontWeightValue,
         settings.justifyText,
+        settings.cjkLatinAutoSpacing,
+        settings.cjkPunctuationCompression,
+        settings.firstLineIndent,
+        settings.chineseScriptMode,
         settings.twoColumnLandscape,
     ) {
         listOf(
@@ -956,11 +985,17 @@ fun EpubReaderScreen(
             settings.fontFamilyId,
             settings.boldText,
             settings.lineHeight,
+            settings.paragraphSpacingEm,
             settings.letterSpacingEm,
             settings.wordSpacingEm,
             settings.marginHorizontalDp,
             settings.marginVerticalDp,
+            settings.fontWeightValue,
             settings.justifyText,
+            settings.cjkLatinAutoSpacing,
+            settings.cjkPunctuationCompression,
+            settings.firstLineIndent,
+            settings.chineseScriptMode,
             settings.twoColumnLandscape,
         )
     }
@@ -1098,7 +1133,69 @@ fun EpubReaderScreen(
                 }
             }
 
+        val turnDensity = LocalDensity.current
+        val screenCorners = remember(hostView, config, isTurning) {
+            val fallbackPx = with(turnDensity) { 38.dp.toPx() }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val insets = hostView.rootWindowInsets
+                val tl = insets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+                val tr = insets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)?.radius?.toFloat() ?: 0f
+                val bl = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius?.toFloat() ?: 0f
+                val br = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius?.toFloat() ?: 0f
+                val maxR = maxOf(tl, tr, bl, br)
+                if (maxR > 0f) {
+                    ScreenCornerRadiiPx(
+                        topLeft = if (tl > 0f) tl else maxR,
+                        topRight = if (tr > 0f) tr else maxR,
+                        bottomLeft = if (bl > 0f) bl else maxR,
+                        bottomRight = if (br > 0f) br else maxR,
+                    )
+                } else {
+                    ScreenCornerRadiiPx(fallbackPx, fallbackPx, fallbackPx, fallbackPx)
+                }
+            } else {
+                ScreenCornerRadiiPx(fallbackPx, fallbackPx, fallbackPx, fallbackPx)
+            }
+        }
+        val screenCornerShape = remember(screenCorners) {
+            RoundedCornerShape(
+                topStart = screenCorners.topLeft,
+                topEnd = screenCorners.topRight,
+                bottomEnd = screenCorners.bottomRight,
+                bottomStart = screenCorners.bottomLeft,
+            )
+        }
+        val isBackwardSlideTurn = isTurning && settings.pageTurnMode == PageTurnMode.SLIDE && !turnForward
+
+        // Layer 0.5: Stationary dimmed current page + right-edge cast shadow during BACKWARD SLIDE turns
+        // (Apple Books physical book-stack Z-order: incoming previous page slides IN on top from the left!)
+        if (isBackwardSlideTurn) {
+            PageTurnBackwardUnderlay(
+                snapshot = turnSnapshot,
+                progressProvider = { if (isLiveDraggingTurn) liveDragProgress else turnProgressAnim.value },
+                isDark = resolvedDark,
+                screenCorners = screenCorners,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
         // Layer 1: Immersive Reading Column (opaque readerBg prevents Layer-0 snapshot running header/footer bleed-through!)
+        // During BACKWARD SLIDE turns, slides in from the left (`-w -> 0`) on top of Layer 0.5 with physical display corners!
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (isBackwardSlideTurn) {
+                        val p = (if (isLiveDraggingTurn) liveDragProgress else turnProgressAnim.value).coerceIn(0f, 1f)
+                        translationX = -size.width * (1f - p)
+                        shape = screenCornerShape
+                        clip = true
+                    } else {
+                        translationX = 0f
+                        clip = false
+                    }
+                }
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1211,6 +1308,16 @@ fun EpubReaderScreen(
                                         fun onFrameCommitted(token: Int) {
                                             post {
                                                 frameCommitWaiters.remove(token)?.complete(Unit)
+                                            }
+                                        }
+
+                                        @JavascriptInterface
+                                        fun onChapterReady(token: Int) {
+                                            post {
+                                                if (token == activeChapterLoadToken) {
+                                                    pendingChapterLoadDeferred?.complete(Unit)
+                                                    pendingChapterLoadDeferred = null
+                                                }
                                             }
                                         }
 
@@ -1472,9 +1579,12 @@ fun EpubReaderScreen(
                                     override fun onPageFinished(view: WebView?, url: String?) {
                                         super.onPageFinished(view, url)
                                         hasLoadedFirstPage = true
-                                        injectStylesAndHighlights(view)
-                                        pendingChapterLoadDeferred?.complete(Unit)
-                                        pendingChapterLoadDeferred = null
+                                        if (view != null && latestMetadata != null) {
+                                            injectStylesAndHighlights(view)
+                                        } else {
+                                            pendingChapterLoadDeferred?.complete(Unit)
+                                            pendingChapterLoadDeferred = null
+                                        }
                                     }
                                 }
 
@@ -1496,6 +1606,7 @@ fun EpubReaderScreen(
                                 var dragOriginFraction = 0f
                                 var dragOriginTotalPages = 1
                                 var dragLoadedChapter = 0
+                                var dragPreparedWebViewPage = -1
                                 var dragTargetChapter = 0
                                 var dragTargetPage = 0
                                 var dragTargetFraction = 0f
@@ -1528,16 +1639,21 @@ fun EpubReaderScreen(
                                         // and silently restore underlying WebView if it had already switched the other way!
                                         dragCaptureReady = false
                                         turnForward = nextForward
+                                        turnUnderlayCoverAlpha = 0f
                                         liveDragProgress = 0f
                                         if (dragUnderlyingSwitched) {
                                             dragSwitchJob = scope.launch {
                                                 if (dragLoadedChapter == origCh) {
-                                                    evaluateJavascript("window.__sakanaGoToPage($origPg);", null)
+                                                    if (dragPreparedWebViewPage != origPg) {
+                                                        evaluateJavascript("window.__sakanaGoToPage($origPg, true);", null)
+                                                        dragPreparedWebViewPage = origPg
+                                                    }
                                                 } else {
                                                     val restoreDone = CompletableDeferred<Unit>()
                                                     pendingChapterLoadDeferred = restoreDone
                                                     loadChapterInWebView(origCh, origPg, origFrac)
                                                     dragLoadedChapter = origCh
+                                                    dragPreparedWebViewPage = origPg
                                                     withTimeoutOrNull(600L) { restoreDone.await() }
                                                     awaitWebViewVisualCommit(this@apply, timeoutMs = 180L)
                                                 }
@@ -1577,15 +1693,46 @@ fun EpubReaderScreen(
                                     val existingSnap = dragOriginSnapshot
                                     if (existingSnap != null && !existingSnap.isRecycled && tgtCh == dragLoadedChapter) {
                                         // Mid-drag same-chapter direction reversal: origin snapshot is ALREADY covering the
-                                        // screen and translate3d switches in <1 frame -> flip instantaneously with ZERO stutter!
+                                        // screen and silent translate3d switches purely in GPU with ZERO IPC/recomposition!
                                         turnSnapshot = existingSnap
                                         turnForward = nextForward
                                         turnTouchYRatio = touchYRatio
+                                        turnUnderlayCoverAlpha = 0f
                                         isTurning = true
                                         isLiveDraggingTurn = true
                                         dragUnderlyingSwitched = true
                                         dragCaptureReady = true
-                                        evaluateJavascript("window.__sakanaGoToPage($tgtPg);", null)
+                                        if (dragPreparedWebViewPage != tgtPg) {
+                                            evaluateJavascript("window.__sakanaGoToPage($tgtPg, true);", null)
+                                            dragPreparedWebViewPage = tgtPg
+                                        }
+                                        return
+                                    }
+
+                                    if (existingSnap != null && !existingSnap.isRecycled) {
+                                        // Cross-chapter mid-drag reversal (e.g. page 0 or last page of a chapter):
+                                        // Keep the top sheet tracking the finger 1:1 with ZERO center freeze/snap!
+                                        // Veil stale underlying WebView with clean paper color until neighbor chapter paints.
+                                        turnSnapshot = existingSnap
+                                        turnForward = nextForward
+                                        turnTouchYRatio = touchYRatio
+                                        turnUnderlayCoverAlpha = 1f
+                                        isTurning = true
+                                        isLiveDraggingTurn = true
+                                        dragUnderlyingSwitched = true
+                                        dragCaptureReady = true
+                                        dragSwitchJob = scope.launch {
+                                            val loadDone = CompletableDeferred<Unit>()
+                                            pendingChapterLoadDeferred = loadDone
+                                            loadChapterInWebView(tgtCh, tgtPg, tgtFrac)
+                                            dragLoadedChapter = tgtCh
+                                            dragPreparedWebViewPage = -1
+                                            withTimeoutOrNull(520L) { loadDone.await() }
+                                            awaitWebViewVisualCommit(this@apply, timeoutMs = 160L)
+                                            if (!dragCancelled && mySession == dragSessionId) {
+                                                turnUnderlayCoverAlpha = 0f
+                                            }
+                                        }
                                         return
                                     }
 
@@ -1595,6 +1742,7 @@ fun EpubReaderScreen(
                                         turnSnapshot = snap
                                         turnForward = nextForward
                                         turnTouchYRatio = touchYRatio
+                                        turnUnderlayCoverAlpha = 0f
                                         liveDragProgress = 0f
                                         isLiveDraggingTurn = true
                                         isTurning = true
@@ -1604,16 +1752,25 @@ fun EpubReaderScreen(
                                             if (dragCancelled || mySession != dragSessionId) return@launch
                                             dragUnderlyingSwitched = true
                                             if (tgtCh == dragLoadedChapter) {
-                                                evaluateJavascript("window.__sakanaGoToPage($tgtPg);", null)
-                                                // CSS translate3d commits in 1 GPU frame -> snappy ~16ms ready!
+                                                evaluateJavascript("window.__sakanaGoToPage($tgtPg, true);", null)
+                                                dragPreparedWebViewPage = tgtPg
+                                                // CSS translate3d commits in 1 GPU frame -> snappy ready!
                                                 withFrameNanos { }
                                             } else {
+                                                turnUnderlayCoverAlpha = 1f
+                                                dragCaptureReady = true
+                                                liveDragProgress = latestDragProgress
                                                 val loadDone = CompletableDeferred<Unit>()
                                                 pendingChapterLoadDeferred = loadDone
                                                 loadChapterInWebView(tgtCh, tgtPg, tgtFrac)
                                                 dragLoadedChapter = tgtCh
+                                                dragPreparedWebViewPage = -1
                                                 withTimeoutOrNull(520L) { loadDone.await() }
-                                                awaitWebViewVisualCommit(this@apply, timeoutMs = 180L)
+                                                awaitWebViewVisualCommit(this@apply, timeoutMs = 160L)
+                                                if (!dragCancelled && mySession == dragSessionId) {
+                                                    turnUnderlayCoverAlpha = 0f
+                                                }
+                                                return@launch
                                             }
                                             if (dragCancelled || mySession != dragSessionId) return@launch
                                             dragCaptureReady = true
@@ -1621,17 +1778,12 @@ fun EpubReaderScreen(
                                         }
                                     }
 
-                                    if (existingSnap != null && !existingSnap.isRecycled) {
-                                        // Cross-chapter mid-drag reversal: reuse pristine origin snapshot while loading neighbor chapter
-                                        runUnderlyingSwitchWithSnapshot(existingSnap)
-                                    } else {
-                                        captureFullScreenPageTurn { snap ->
-                                            if (dragCancelled || mySession != dragSessionId || snap == null) {
-                                                return@captureFullScreenPageTurn
-                                            }
-                                            dragOriginSnapshot = snap
-                                            runUnderlyingSwitchWithSnapshot(snap)
+                                    captureFullScreenPageTurn { snap ->
+                                        if (dragCancelled || mySession != dragSessionId || snap == null) {
+                                            return@captureFullScreenPageTurn
                                         }
+                                        dragOriginSnapshot = snap
+                                        runUnderlyingSwitchWithSnapshot(snap)
                                     }
                                 }
 
@@ -1648,9 +1800,9 @@ fun EpubReaderScreen(
                                     when (ev.actionMasked) {
                                         MotionEvent.ACTION_DOWN -> {
                                             markReaderActive()
-                                            downX = ev.x
+                                            downX = ev.rawX
                                             downY = ev.y
-                                            dragAnchorX = ev.x
+                                            dragAnchorX = ev.rawX
                                             draggingHorizontal = false
                                             dragCaptureReady = false
                                             dragUnderlyingSwitched = false
@@ -1661,7 +1813,7 @@ fun EpubReaderScreen(
                                             false
                                         }
                                         MotionEvent.ACTION_MOVE -> {
-                                            val rawDx = ev.x - downX
+                                            val rawDx = ev.rawX - downX
                                             val dy = ev.y - downY
                                             val touchYRatio = (ev.y / v.height.coerceAtLeast(1)).coerceIn(0.12f, 0.88f)
                                             if (!draggingHorizontal && abs(rawDx) > 18f && abs(rawDx) > abs(dy) * 1.35f && selectedText == null) {
@@ -1685,12 +1837,13 @@ fun EpubReaderScreen(
                                                 dragOriginFraction = scrollFraction
                                                 dragOriginTotalPages = totalPagesInChapter.coerceAtLeast(1)
                                                 dragLoadedChapter = currentChapterIndex
+                                                dragPreparedWebViewPage = currentPageInChapter
                                                 prepareDragDirection(nextForward = rawDx < 0f, touchYRatio = touchYRatio)
                                             }
                                             if (draggingHorizontal) {
-                                                val effectiveDx = ev.x - dragAnchorX
-                                                // Tiny 3px hysteresis eliminates center deadzone & stutter while preventing 1px tremor jitter!
-                                                val flipThresholdPx = 3f
+                                                val effectiveDx = ev.rawX - dragAnchorX
+                                                // Sub-pixel threshold (0.5px) eliminates center deadzone & magnetic snap completely!
+                                                val flipThresholdPx = 0.5f
                                                 if (dragForward && effectiveDx > flipThresholdPx) {
                                                     prepareDragDirection(nextForward = false, touchYRatio = touchYRatio)
                                                 } else if (!dragForward && effectiveDx < -flipThresholdPx) {
@@ -1726,7 +1879,7 @@ fun EpubReaderScreen(
                                                 val tgtCh = dragTargetChapter
                                                 val tgtPg = dragTargetPage
                                                 val tgtFrac = dragTargetFraction
-                                                val finalDx = ev.x - dragAnchorX
+                                                val finalDx = ev.rawX - dragAnchorX
                                                 val fwd = dragForward
                                                 val releaseP = if (wasReady && wasCanMove) liveDragProgress else latestDragProgress
                                                 draggingHorizontal = false
@@ -1746,7 +1899,7 @@ fun EpubReaderScreen(
                                                             isLiveDraggingTurn = false
                                                             if (shouldCommit) {
                                                                 if (!dragUnderlyingSwitched || dragLoadedChapter != tgtCh ||
-                                                                    (tgtCh == origCh && currentPageInChapter != tgtPg)
+                                                                    (tgtCh == origCh && dragPreparedWebViewPage != tgtPg)
                                                                 ) {
                                                                     dragCancelled = true
                                                                     dragSessionId++
@@ -1754,18 +1907,27 @@ fun EpubReaderScreen(
                                                                     dragUnderlyingSwitched = true
                                                                     if (tgtCh == dragLoadedChapter) {
                                                                         evaluateJavascript("window.__sakanaGoToPage($tgtPg);", null)
+                                                                        dragPreparedWebViewPage = tgtPg
                                                                         awaitWebViewVisualCommit(this@apply, timeoutMs = 300L)
                                                                     } else {
                                                                         val loadDone = CompletableDeferred<Unit>()
                                                                         pendingChapterLoadDeferred = loadDone
                                                                         loadChapterInWebView(tgtCh, tgtPg, tgtFrac)
                                                                         dragLoadedChapter = tgtCh
+                                                                        dragPreparedWebViewPage = -1
                                                                         withTimeoutOrNull(900L) { loadDone.await() }
                                                                         awaitWebViewVisualCommit(this@apply, timeoutMs = 340L)
                                                                     }
                                                                 } else {
                                                                     activeJob?.join()
+                                                                    if (tgtCh == origCh && currentPageInChapter != tgtPg) {
+                                                                        // Sync Compose metrics once on commit (skipped during silent 120Hz live drag)
+                                                                        val safeTotal = totalPagesInChapter.coerceAtLeast(1)
+                                                                        currentPageInChapter = tgtPg.coerceIn(0, safeTotal - 1)
+                                                                        scrollFraction = if (safeTotal <= 1) 0f else currentPageInChapter.toFloat() / (safeTotal - 1).toFloat()
+                                                                    }
                                                                 }
+                                                                turnUnderlayCoverAlpha = 0f
                                                                 val finishDur = if (mode == PageTurnMode.FAST_FADE) 150 else 250
                                                                 turnProgressAnim.animateTo(1f, tween(finishDur, easing = AppleEaseOut))
                                                                 chromeSnapshotBitmap = null
@@ -1778,7 +1940,7 @@ fun EpubReaderScreen(
                                                                 // melt dark-mode lifted gray smoothly back to black on finger release,
                                                                 // restore exact origin page & await Chromium GPU visual commit BEFORE uncovering!
                                                                 val hadSwitched = wasSwitched || dragUnderlyingSwitched ||
-                                                                    dragLoadedChapter != origCh || currentPageInChapter != origPg
+                                                                    dragLoadedChapter != origCh || dragPreparedWebViewPage != origPg || currentPageInChapter != origPg
                                                                 dragCancelled = true
                                                                 dragSessionId++
                                                                 activeJob?.cancel()
@@ -1824,6 +1986,7 @@ fun EpubReaderScreen(
                                                             turnLiftAnim.snapTo(0f)
                                                             isLiveDraggingTurn = false
                                                             liveDragProgress = 0f
+                                                            turnUnderlayCoverAlpha = 0f
                                                             isTurning = false
                                                             turnSnapshot = null
                                                             dragOriginSnapshot = null
@@ -1841,6 +2004,7 @@ fun EpubReaderScreen(
                                                     dragOriginSnapshot = null
                                                     isLiveDraggingTurn = false
                                                     liveDragProgress = 0f
+                                                    turnUnderlayCoverAlpha = 0f
                                                     turnLiftJob?.cancel()
                                                     scope.launch { turnLiftAnim.snapTo(0f) }
                                                     // Quick flick completed before PixelCopy callback: trigger standard smooth advance
@@ -1901,10 +2065,25 @@ fun EpubReaderScreen(
                 }
             }
         }
+            if (isBackwardSlideTurn && turnUnderlayCoverAlpha > 0.004f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(readerBg.copy(alpha = turnUnderlayCoverAlpha))
+                )
+            }
+            if (isBackwardSlideTurn && extraDimAlpha > 0.004f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = extraDimAlpha))
+                )
+            }
+        }
 
-        // Layer 1.5: During an active full-screen page turn, keep Extra-Dim beneath the turning snapshot
+        // Layer 1.5: During an active full-screen forward/curl/fade turn, keep Extra-Dim beneath the turning snapshot
         // (since the PixelCopy snapshot already includes Extra-Dim -> zero double-dimming flash!)
-        if (isTurning && extraDimAlpha > 0.004f) {
+        if (isTurning && !isBackwardSlideTurn && extraDimAlpha > 0.004f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1914,40 +2093,17 @@ fun EpubReaderScreen(
 
         // Full-Screen Edge-to-Edge Page Turn Overlay matching the device's physical rounded display corners!
         if (isTurning) {
-            val turnDensity = LocalDensity.current
-            val screenCorners = remember(hostView, config, isTurning) {
-                val fallbackPx = with(turnDensity) { 38.dp.toPx() }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val insets = hostView.rootWindowInsets
-                    val tl = insets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
-                    val tr = insets?.getRoundedCorner(RoundedCorner.POSITION_TOP_RIGHT)?.radius?.toFloat() ?: 0f
-                    val bl = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_LEFT)?.radius?.toFloat() ?: 0f
-                    val br = insets?.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius?.toFloat() ?: 0f
-                    val maxR = maxOf(tl, tr, bl, br)
-                    if (maxR > 0f) {
-                        ScreenCornerRadiiPx(
-                            topLeft = if (tl > 0f) tl else maxR,
-                            topRight = if (tr > 0f) tr else maxR,
-                            bottomLeft = if (bl > 0f) bl else maxR,
-                            bottomRight = if (br > 0f) br else maxR,
-                        )
-                    } else {
-                        ScreenCornerRadiiPx(fallbackPx, fallbackPx, fallbackPx, fallbackPx)
-                    }
-                } else {
-                    ScreenCornerRadiiPx(fallbackPx, fallbackPx, fallbackPx, fallbackPx)
-                }
-            }
             PageTurnTransitionOverlay(
                 snapshot = turnSnapshot,
                 mode = settings.pageTurnMode,
-                progress = if (isLiveDraggingTurn) liveDragProgress else turnProgressAnim.value,
-                isForward = turnForward,
-                touchYRatio = turnTouchYRatio,
+                progressProvider = { if (isLiveDraggingTurn) liveDragProgress else turnProgressAnim.value },
+                isForwardProvider = { turnForward },
+                touchYRatioProvider = { turnTouchYRatio },
                 paperBackColor = readerBg,
                 isDark = resolvedDark,
                 screenCorners = screenCorners,
-                liftProgress = turnLiftAnim.value,
+                liftProgressProvider = { turnLiftAnim.value },
+                underlayCoverAlphaProvider = { turnUnderlayCoverAlpha },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -2527,6 +2683,24 @@ fun EpubReaderScreen(
                 )
             }
         }
+
+        // Interactive hands-on tutorial capsule (non-blocking, auto-detects real user actions!)
+        ReaderInteractiveTutorialOverlay(
+            active = interactiveTutorialActive,
+            backdrop = activeChromeBackdrop,
+            topBarVisible = showChrome,
+            currentChapterIndex = currentChapterIndex,
+            currentPageInChapter = currentPageInChapter,
+            scrollFraction = scrollFraction,
+            showChrome = showChrome || menuStage != ReaderMenuStage.BUTTON,
+            isThemeOrCustomizeOpen = menuStage == ReaderMenuStage.THEME_SETTINGS || menuStage == ReaderMenuStage.CUSTOMIZE,
+            settingsSignature = settings.hashCode(),
+            annotationCount = annotations.size,
+            bookmarkCount = bookmarks.size,
+            isTocOrSearchOpen = showTocSheet || showSearchSheet,
+            onFinishTutorial = onFinishInteractiveTutorial,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
         // Bottom-Right 4-Stage Single-Container Liquid Glass Morphing Control (Video 00:01 - 00:11!)
         // Morphs smoothly: 50dp Orb <-> Quick Menu Popover <-> "主题与设置" Card <-> "自定义" Panel

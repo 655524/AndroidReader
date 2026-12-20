@@ -39,7 +39,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -95,9 +95,17 @@ import androidx.compose.material3.TextButton
 import com.sakana.reader.ui.components.AnchorBoundsPx
 import com.sakana.reader.ui.components.AppleSlimSlider
 import com.sakana.reader.ui.components.LiquidGlassAnchoredMorphPopover
+import com.sakana.reader.ui.components.MorphTriggerStyle
+import com.sakana.reader.ui.components.LiquidGlassDynamicMorphCard
 import com.sakana.reader.ui.components.LiquidGlassMorphCard
+import com.sakana.reader.ui.components.cachedRoundedCornerShape
+import com.sakana.reader.ui.components.applyMorphContentBlur
+import com.sakana.reader.ui.components.blockChildPointerEvents
+import com.sakana.reader.ui.components.morphHeightProgress
+import com.sakana.reader.ui.components.morphWidthProgress
 import com.sakana.reader.ui.components.LiquidGlassSegmentedControl
 import com.sakana.reader.ui.components.rememberApplePressScale
+import com.sakana.reader.ui.components.rememberApplePressScaleState
 import com.sakana.reader.ui.components.toAnchorBoundsPx
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -125,7 +133,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
@@ -137,6 +147,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -150,7 +161,6 @@ import com.sakana.reader.data.model.CustomFontItem
 import com.sakana.reader.data.model.CustomHighlightColor
 import com.sakana.reader.data.model.EpubChapterInfo
 import com.sakana.reader.data.model.EpubTocEntry
-import com.sakana.reader.data.model.HighlightColor
 import com.sakana.reader.data.model.PageTurnMode
 import com.sakana.reader.data.model.ReaderPresetTheme
 import com.sakana.reader.data.model.ReaderSettings
@@ -167,11 +177,9 @@ import com.sakana.reader.data.model.resolveHighlightStyle
 import com.sakana.reader.ui.components.LiquidGlassSurface
 import com.sakana.reader.ui.theme.ReaderTheme
 import com.kyant.backdrop.Backdrop
-import kotlinx.coroutines.launch
-import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
+import java.util.Locale
 
 /**
  * Floating Liquid Glass selection annotation toolbar:
@@ -415,160 +423,23 @@ fun ReaderMorphGlassControl(
         }
     }
 
+    val density = LocalDensity.current
     val isThemeFamily = stage == ReaderMenuStage.THEME_SETTINGS || stage == ReaderMenuStage.CUSTOMIZE
     var lastThemeStage by remember { mutableStateOf(ReaderMenuStage.THEME_SETTINGS) }
     if (isThemeFamily) {
         lastThemeStage = stage
     }
 
-    val orbAnim = remember { Animatable(if (stage == ReaderMenuStage.BUTTON) 0f else 1f) }
-    val quickAnim = remember { Animatable(if (stage == ReaderMenuStage.QUICK_MENU) 1f else 0f) }
-    val themeAnim = remember { Animatable(if (isThemeFamily) 1f else 0f) }
-
-    var mountQuick by remember { mutableStateOf(stage == ReaderMenuStage.QUICK_MENU) }
-    var mountTheme by remember { mutableStateOf(isThemeFamily) }
-    var quickClosingToTheme by remember { mutableStateOf(false) }
-    var themeMorphFromQuick by remember { mutableStateOf(true) }
-    var prevStage by remember { mutableStateOf(stage) }
-
-    if (stage == ReaderMenuStage.QUICK_MENU && !mountQuick) {
-        mountQuick = true
-    }
-    if (isThemeFamily && !mountTheme) {
-        mountTheme = true
-    }
-
-    val latestStage = rememberUpdatedState(stage)
-    val latestQuickClosingToTheme = rememberUpdatedState(quickClosingToTheme)
-    val latestThemeMorphFromQuick = rememberUpdatedState(themeMorphFromQuick)
-
-    LaunchedEffect(stage) {
-        val from = prevStage
-        prevStage = stage
-        when (stage) {
-            ReaderMenuStage.BUTTON -> {
-                quickClosingToTheme = false
-                themeMorphFromQuick = false
-                launch {
-                    orbAnim.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(
-                            dampingRatio = 0.88f,
-                            stiffness = 680f,
-                            visibilityThreshold = 0.002f,
-                        )
-                    )
-                }
-                if (mountQuick) {
-                    launch {
-                        quickAnim.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(
-                                dampingRatio = 0.88f,
-                                stiffness = 680f,
-                                visibilityThreshold = 0.002f,
-                            )
-                        )
-                        if (latestStage.value != ReaderMenuStage.QUICK_MENU) {
-                            mountQuick = false
-                        }
-                    }
-                }
-                if (mountTheme) {
-                    launch {
-                        themeAnim.animateTo(
-                            targetValue = 0f,
-                            animationSpec = spring(
-                                dampingRatio = 0.86f,
-                                stiffness = 640f,
-                                visibilityThreshold = 0.002f,
-                            )
-                        )
-                        if (latestStage.value != ReaderMenuStage.THEME_SETTINGS &&
-                            latestStage.value != ReaderMenuStage.CUSTOMIZE
-                        ) {
-                            mountTheme = false
-                            lastThemeStage = ReaderMenuStage.THEME_SETTINGS
-                        }
-                    }
-                }
-            }
-
-            ReaderMenuStage.QUICK_MENU -> {
-                mountQuick = true
-                quickClosingToTheme = false
-                launch {
-                    orbAnim.animateTo(
-                        targetValue = 1f,
-                        animationSpec = spring(
-                            dampingRatio = 0.72f,
-                            stiffness = 490f,
-                            visibilityThreshold = 0.001f,
-                        )
-                    )
-                }
-                launch {
-                    quickAnim.animateTo(
-                        targetValue = 1f,
-                        animationSpec = spring(
-                            dampingRatio = 0.72f,
-                            stiffness = 490f,
-                            visibilityThreshold = 0.001f,
-                        )
-                    )
-                }
-                if (mountTheme) {
-                    themeMorphFromQuick = true
-                    launch {
-                        themeAnim.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
-                        if (latestStage.value == ReaderMenuStage.QUICK_MENU) {
-                            mountTheme = false
-                        }
-                    }
-                }
-            }
-
-            ReaderMenuStage.THEME_SETTINGS, ReaderMenuStage.CUSTOMIZE -> {
-                val cameFromQuick = from == ReaderMenuStage.QUICK_MENU
-                mountTheme = true
-                if (from == ReaderMenuStage.BUTTON || cameFromQuick) {
-                    themeMorphFromQuick = cameFromQuick
-                }
-                launch {
-                    if (orbAnim.value < 0.99f) {
-                        orbAnim.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 490f))
-                    }
-                }
-                if (mountQuick) {
-                    quickClosingToTheme = true
-                    launch {
-                        quickAnim.animateTo(0f, tween(110, easing = FastOutSlowInEasing))
-                        if (latestStage.value != ReaderMenuStage.QUICK_MENU) {
-                            mountQuick = false
-                            quickClosingToTheme = false
-                        }
-                    }
-                }
-                launch {
-                    themeAnim.animateTo(
-                        targetValue = 1f,
-                        animationSpec = spring(
-                            dampingRatio = 0.74f,
-                            stiffness = 470f,
-                            visibilityThreshold = 0.001f,
-                        )
-                    )
-                }
-            }
-        }
+    val targetVisualStage = when (stage) {
+        ReaderMenuStage.BUTTON -> 0
+        ReaderMenuStage.QUICK_MENU -> 1
+        ReaderMenuStage.THEME_SETTINGS, ReaderMenuStage.CUSTOMIZE -> 2
     }
 
     val buttonInteraction = remember { MutableInteractionSource() }
+    val menuNoOpInteraction = remember { MutableInteractionSource() }
     val buttonPressScale = rememberApplePressScale(buttonInteraction, pressedScale = 0.90f)
     val latestPressScale = rememberUpdatedState(buttonPressScale)
-
-    val quickShape = remember { RoundedCornerShape(28.dp) }
-    val themeShape = remember { RoundedCornerShape(34.dp) }
 
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
@@ -579,7 +450,6 @@ fun ReaderMorphGlassControl(
         val quickMenuHeight = 244.dp
         val buttonSize = 50.dp
 
-        // Height animates ONLY when toggling inline sub-panel or Customize inside the stationary card!
         val desiredThemeHeight = when {
             lastThemeStage == ReaderMenuStage.CUSTOMIZE -> 504.dp
             inlineSubPanel != 0 -> 496.dp
@@ -587,125 +457,268 @@ fun ReaderMorphGlassControl(
         }
         val themeCardHeight by animateDpAsState(
             targetValue = desiredThemeHeight,
-            animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
+            animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
             label = "theme_card_height"
         )
 
-        // Exact pivot aligning Quick Menu's bottom-right directly onto the 50dp orb center!
-        val quickPivot = remember {
-            // Orb center from bottom-right: end = 20 + 25 = 45dp, bottom = 14 + 25 = 39dp
-            // Quick menu placed at end = 16dp, bottom = 14dp -> orb center inside Quick Menu is (252 - 29, 244 - 25)
-            TransformOrigin(
-                pivotFractionX = ((252f - 29f) / 252f).coerceIn(0.08f, 0.94f),
-                pivotFractionY = ((244f - 25f) / 244f).coerceIn(0.08f, 0.94f),
-            )
+        fun stageWidth(vs: Int): Float = when (vs) {
+            0 -> buttonSize.value
+            1 -> quickMenuWidth.value
+            else -> fullCardWidth.value
         }
-        val quickStartScale = remember {
-            min(buttonSize.value / quickMenuWidth.value, buttonSize.value / quickMenuHeight.value)
-                .coerceIn(0.18f, 0.24f)
+        fun stageHeight(vs: Int): Float = when (vs) {
+            0 -> buttonSize.value
+            1 -> quickMenuHeight.value
+            else -> themeCardHeight.value
+        }
+        fun stageRadius(vs: Int): Float = when (vs) {
+            0 -> buttonSize.value * 0.5f
+            1 -> 28f
+            else -> 34f
+        }
+        fun stageEndPad(vs: Int): Float = when (vs) {
+            0 -> 20f
+            1 -> 16f
+            else -> 12f
+        }
+        fun stageBottomPad(vs: Int): Float = when (vs) {
+            0 -> 14f
+            1 -> 14f
+            else -> 10f
         }
 
-        // Layer 1: Fixed-size 50dp Bottom-Right Circular Liquid Glass Orb (GPU-only dissolve!)
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 14.dp)
-        ) {
-            LiquidGlassMorphCard(
-                backdrop = backdrop,
-                shape = CircleShape,
-                blurRadius = 2.8.dp,
-                refractionHeight = 15.dp,
-                refractionAmount = 28.dp,
-                darkSurfaceAlpha = 0.20f,
-                lightSurfaceAlpha = 0.22f,
-                contentAlignment = Alignment.Center,
-                layerBlock = {
-                    val p = orbAnim.value.coerceAtLeast(0f)
-                    val dissolve = (p / 0.26f).coerceIn(0f, 1f)
-                    val s = (if (p < 0.02f) latestPressScale.value else 1f) * (1f + 0.22f * dissolve)
-                    scaleX = s
-                    scaleY = s
-                    alpha = 1f - dissolve
-                },
-                modifier = Modifier
-                    .size(buttonSize)
-                    .clickable(
-                        enabled = stage == ReaderMenuStage.BUTTON,
-                        interactionSource = buttonInteraction,
-                        indication = null
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onChangeStage(ReaderMenuStage.QUICK_MENU)
+        // Single-spring continuous Liquid Morph state between 0 (Orb) <-> 1 (Quick Menu) <-> 2 (Theme/Customize)
+        var fromStage by remember { mutableIntStateOf(targetVisualStage) }
+        var toStage by remember { mutableIntStateOf(targetVisualStage) }
+        var startW by remember { mutableFloatStateOf(stageWidth(targetVisualStage)) }
+        var startH by remember { mutableFloatStateOf(stageHeight(targetVisualStage)) }
+        var startR by remember { mutableFloatStateOf(stageRadius(targetVisualStage)) }
+        var startEnd by remember { mutableFloatStateOf(stageEndPad(targetVisualStage)) }
+        var startBottom by remember { mutableFloatStateOf(stageBottomPad(targetVisualStage)) }
+        val progressAnim = remember { Animatable(1f) }
+        var isMorphAnimating by remember { mutableStateOf(false) }
+        val latestTargetVisualStage = rememberUpdatedState(targetVisualStage)
+
+        LaunchedEffect(targetVisualStage) {
+            if (targetVisualStage != toStage) {
+                val curT = progressAnim.value
+                val curClamped = curT.coerceIn(0f, 1f)
+                startW = lerp(startW, stageWidth(toStage), curT).coerceAtLeast(buttonSize.value)
+                startH = lerp(startH, stageHeight(toStage), curT).coerceAtLeast(buttonSize.value)
+                startR = lerp(startR, stageRadius(toStage), curClamped)
+                startEnd = lerp(startEnd, stageEndPad(toStage), curClamped)
+                startBottom = lerp(startBottom, stageBottomPad(toStage), curClamped)
+                fromStage = toStage
+                toStage = targetVisualStage
+                progressAnim.snapTo(0f)
+                val isExpanding = targetVisualStage > fromStage
+                isMorphAnimating = true
+                try {
+                    progressAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = if (isExpanding) 0.68f else 0.84f,
+                            stiffness = if (isExpanding) 215f else 260f,
+                            visibilityThreshold = 0.001f,
+                        )
+                    )
+                } finally {
+                    isMorphAnimating = false
+                }
+                if (latestTargetVisualStage.value == toStage) {
+                    fromStage = toStage
+                    if (toStage == 0) {
+                        lastThemeStage = ReaderMenuStage.THEME_SETTINGS
                     }
-            ) {
-                AppleBooksMenuOrbGlyph(
-                    color = colors.labelPrimary,
-                    modifier = Modifier.size(21.dp)
-                )
+                }
             }
         }
 
-        // Layer 2: Fixed-size Quick Action Popover (Video 00:01–00:04) blooming straight out of orb at 120 FPS!
-        if (mountQuick) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 14.dp)
-            ) {
-                LiquidGlassMorphCard(
-                    backdrop = backdrop,
-                    shape = quickShape,
-                    blurRadius = 13.dp,
-                    refractionHeight = 20.dp,
-                    refractionAmount = 36.dp,
-                    darkSurfaceAlpha = 0.78f,
-                    lightSurfaceAlpha = 0.80f,
-                    layerBlock = {
-                        val p = quickAnim.value.coerceAtLeast(0f)
-                        val clamped = p.coerceIn(0f, 1f)
-                        if (latestQuickClosingToTheme.value) {
-                            // Morphing seamlessly outward into the larger Theme & Settings card!
-                            val stretch = 1f + (1f - clamped) * 0.14f
-                            transformOrigin = TransformOrigin(0.92f, 0.94f)
-                            scaleX = stretch
-                            scaleY = 1f + (1f - clamped) * 0.08f
-                            alpha = clamped
-                        } else {
-                            val fluidPulse = sin(clamped * PI).toFloat() * 0.032f
-                            val sX = (quickStartScale + (1f - quickStartScale) * p * (1f + fluidPulse)).coerceAtLeast(0.12f)
-                            val sY = (quickStartScale + (1f - quickStartScale) * p * (1f - fluidPulse * 0.35f)).coerceAtLeast(0.12f)
-                            transformOrigin = quickPivot
-                            scaleX = sX
-                            scaleY = sY
-                            alpha = if (latestStage.value == ReaderMenuStage.QUICK_MENU) {
-                                (p / 0.14f).coerceIn(0f, 1f)
-                            } else {
-                                (p / 0.24f).coerceIn(0f, 1f)
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .size(width = quickMenuWidth, height = quickMenuHeight)
-                        .clickable(
-                            enabled = stage == ReaderMenuStage.QUICK_MENU,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
+        val isRestingOrb = fromStage == 0 && toStage == 0
+        val endW = stageWidth(toStage)
+        val endH = stageHeight(toStage)
+        val endR = stageRadius(toStage)
+        val endPadVal = stageEndPad(toStage)
+        val endBotVal = stageBottomPad(toStage)
+        val maxContentBlurPx = with(density) { 5.dp.toPx() }
+        val exitBlurPx = with(density) { 5.5.dp.toPx() }
+        val driftYPx = with(density) { 10.dp.toPx() }
+        val driftXPx = with(density) { 4.dp.toPx() }
+
+        // Zero-recomposition 120Hz FlClash-style single-spring Liquid Morph container
+        LiquidGlassDynamicMorphCard(
+            backdrop = backdrop,
+            shapeProvider = {
+                if (isRestingOrb) {
+                    CircleShape
+                } else {
+                    val t = progressAnim.value
+                    val clampedT = t.coerceIn(0f, 1f)
+                    val useFluid = fromStage == 0 && toStage > 0
+                    val tx = if (useFluid) morphWidthProgress(t, true) else t
+                    val ty = if (useFluid) morphHeightProgress(t, true) else t
+                    val curW = if (fromStage == toStage) endW else lerp(startW, endW, tx).coerceAtLeast(buttonSize.value)
+                    val curH = if (fromStage == toStage) endH else lerp(startH, endH, ty).coerceAtLeast(buttonSize.value)
+                    val capsuleR = min(curW, curH) * 0.5f
+                    val r = if (fromStage == toStage) {
+                        endR
+                    } else if (fromStage == 0 || toStage == 0) {
+                        val openProgress = if (toStage == 0) 1f - clampedT else tx.coerceIn(0f, 1f)
+                        val radiusBlend = ((openProgress - 0.18f) / 0.72f).coerceIn(0f, 1f)
+                        val menuTargetR = if (toStage == 0) startR else endR
+                        lerp(capsuleR, menuTargetR, radiusBlend)
+                    } else {
+                        lerp(startR, endR, clampedT)
+                    }
+                    cachedRoundedCornerShape(r)
+                }
+            },
+            surfaceAlphaProvider = {
+                val clampedT = progressAnim.value.coerceIn(0f, 1f)
+                val glassMenuFactor = when {
+                    fromStage == 0 && toStage == 0 -> 0f
+                    fromStage == 0 && toStage > 0 -> clampedT
+                    fromStage > 0 && toStage == 0 -> (1f - clampedT) * (1f - clampedT)
+                    else -> 1f
+                }
+                if (colors.isDark) lerp(0.20f, 0.78f, glassMenuFactor) else lerp(0.22f, 0.80f, glassMenuFactor)
+            },
+            morphSheenProgressProvider = if (fromStage != toStage) {
+                { progressAnim.value.coerceIn(0f, 1f) }
+            } else {
+                null
+            },
+            blurRadius = if (isRestingOrb) 2.8.dp else 13.2.dp,
+            refractionHeight = if (isRestingOrb) 15.dp else 21.dp,
+            refractionAmount = if (isRestingOrb) 28.dp else 37.dp,
+            isActivelyMorphing = isMorphAnimating,
+            layerBlock = {
+                if (isRestingOrb) {
+                    val s = latestPressScale.value
+                    scaleX = s
+                    scaleY = s
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .layout { measurable, _ ->
+                    val t = progressAnim.value
+                    val clampedT = t.coerceIn(0f, 1f)
+                    val useFluid = fromStage == 0 && toStage > 0
+                    val tx = if (useFluid) morphWidthProgress(t, true) else t
+                    val ty = if (useFluid) morphHeightProgress(t, true) else t
+                    val curW = if (fromStage == toStage) endW else lerp(startW, endW, tx).coerceAtLeast(buttonSize.value)
+                    val curH = if (fromStage == toStage) endH else lerp(startH, endH, ty).coerceAtLeast(buttonSize.value)
+                    val curEnd = if (fromStage == toStage) endPadVal else lerp(startEnd, endPadVal, clampedT).coerceAtLeast(0f)
+                    val curBot = if (fromStage == toStage) endBotVal else lerp(startBottom, endBotVal, clampedT).coerceAtLeast(0f)
+                    val wPx = curW.dp.roundToPx().coerceAtLeast(1)
+                    val hPx = curH.dp.roundToPx().coerceAtLeast(1)
+                    val endPadPx = curEnd.dp.roundToPx()
+                    val botPadPx = curBot.dp.roundToPx()
+                    val placeable = measurable.measure(Constraints.fixed(wPx, hPx))
+                    layout(wPx + endPadPx, hPx + botPadPx) {
+                        placeable.place(0, 0)
+                    }
+                }
+                .clickable(
+                    interactionSource = if (stage == ReaderMenuStage.BUTTON) buttonInteraction else menuNoOpInteraction,
+                    indication = null
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val p = quickAnim.value
-                                alpha = when {
-                                    latestQuickClosingToTheme.value -> ((p - 0.25f) / 0.75f).coerceIn(0f, 1f)
-                                    latestStage.value == ReaderMenuStage.QUICK_MENU -> ((p - 0.08f) / 0.38f).coerceIn(0f, 1f)
-                                    else -> ((p - 0.20f) / 0.34f).coerceIn(0f, 1f)
+                    if (stage == ReaderMenuStage.BUTTON) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onChangeStage(ReaderMenuStage.QUICK_MENU)
+                    }
+                }
+        ) {
+            // Layer 0: Orb Glyph anchored at BottomEnd (animated strictly in graphicsLayer)
+            val showOrbGlyph = fromStage == 0 || toStage == 0
+            if (showOrbGlyph) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(buttonSize)
+                        .graphicsLayer {
+                            val rawT = progressAnim.value
+                            val clampedT = rawT.coerceIn(0f, 1f)
+                            alpha = when {
+                                fromStage == 0 && toStage == 0 -> 1f
+                                toStage == 0 -> ((clampedT - 0.56f) / 0.34f).coerceIn(0f, 1f)
+                                else -> (1f - clampedT / 0.18f).coerceIn(0f, 1f)
+                            }
+                            val s = when {
+                                fromStage == 0 && toStage == 0 -> 1f
+                                toStage == 0 -> lerp(0.82f, 1f, rawT.coerceAtLeast(0f))
+                                else -> lerp(1f, 0.86f, clampedT)
+                            }
+                            scaleX = s
+                            scaleY = s
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    AppleBooksMenuOrbGlyph(
+                        color = colors.labelPrimary,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+
+            // Layer 1: Level-1 Quick Action Menu (BottomEnd-pinned pre-layout, 0 recompositions)
+            val showQuickContent = fromStage == 1 || toStage == 1
+            if (showQuickContent) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .wrapContentSize(align = Alignment.BottomEnd, unbounded = true)
+                        .size(width = quickMenuWidth, height = quickMenuHeight)
+                        .blockChildPointerEvents(toStage != 1)
+                        .graphicsLayer {
+                            val rawT = progressAnim.value
+                            val clampedT = rawT.coerceIn(0f, 1f)
+                            val useFluid = fromStage == 0 && toStage == 1
+                            val tx = if (useFluid) morphWidthProgress(rawT, true) else rawT
+                            val ty = if (useFluid) morphHeightProgress(rawT, true) else rawT
+                            val revealT = min(tx, ty).coerceIn(0f, 1f)
+                            val collapseProgress = (clampedT / 0.34f).coerceIn(0f, 1f)
+                            alpha = when {
+                                fromStage == 1 && toStage == 1 -> 1f
+                                toStage == 1 -> {
+                                    val p = ((revealT - 0.10f) / 0.52f).coerceIn(0f, 1f)
+                                    p * (2f - p)
+                                }
+                                else -> {
+                                    val rem = 1f - collapseProgress
+                                    rem * rem
                                 }
                             }
-                    ) {
+                            transformOrigin = TransformOrigin(1f, 1f)
+                            scaleX = when {
+                                fromStage == 1 && toStage == 1 -> 1f
+                                toStage == 1 -> lerp(0.44f, 1f, tx)
+                                else -> lerp(1f, 0.90f, clampedT)
+                            }
+                            scaleY = when {
+                                fromStage == 1 && toStage == 1 -> 1f
+                                toStage == 1 -> lerp(0.44f, 1f, ty)
+                                else -> lerp(1f, 0.90f, clampedT)
+                            }
+                            val driftFactor = when {
+                                fromStage == 1 && toStage == 1 -> 0f
+                                toStage == 1 -> 1f - rawT
+                                else -> rawT
+                            }
+                            translationX = driftFactor * driftXPx
+                            translationY = driftFactor * driftYPx
+                            val blur = when {
+                                fromStage == 1 && toStage == 1 -> 0f
+                                toStage == 1 -> {
+                                    val bp = ((revealT - 0.08f) / 0.60f).coerceIn(0f, 1f)
+                                    lerp(maxContentBlurPx, 0f, bp * (2f - bp))
+                                }
+                                else -> lerp(0f, exitBlurPx, (collapseProgress * 1.65f).coerceIn(0f, 1f))
+                            }
+                            applyMorphContentBlur(blur)
+                        }
+                ) {
                         ReaderQuickActionPopoverContent(
                             lineGuideEnabled = settings.lineGuideEnabled,
                             onToggleLineGuide = {
@@ -729,77 +742,60 @@ fun ReaderMorphGlassControl(
                         )
                     }
                 }
-            }
-        }
 
-        // Layer 3: Full-Width "主题与设置" / "自定义" Card (Video 00:05–00:10) morphing at 120 FPS!
-        if (mountTheme) {
-            val fromQuickStartX = (quickMenuWidth.value / fullCardWidth.value).coerceIn(0.55f, 0.85f)
-            val fromQuickStartY = (quickMenuHeight.value / themeCardHeight.value).coerceIn(0.45f, 0.75f)
-            val fromOrbStart = (buttonSize.value / fullCardWidth.value).coerceIn(0.12f, 0.18f)
-            val orbPivotInCard = TransformOrigin(
-                pivotFractionX = ((fullCardWidth.value - 33f) / fullCardWidth.value).coerceIn(0.80f, 0.96f),
-                pivotFractionY = ((themeCardHeight.value - 29f) / themeCardHeight.value).coerceIn(0.84f, 0.96f),
-            )
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                LiquidGlassMorphCard(
-                    backdrop = backdrop,
-                    shape = themeShape,
-                    blurRadius = 13.5.dp,
-                    refractionHeight = 22.dp,
-                    refractionAmount = 38.dp,
-                    darkSurfaceAlpha = 0.78f,
-                    lightSurfaceAlpha = 0.80f,
-                    layerBlock = {
-                        val p = themeAnim.value.coerceAtLeast(0f)
-                        val clamped = p.coerceIn(0f, 1f)
-                        if (latestThemeMorphFromQuick.value) {
-                            // Blooming cleanly out of Quick Menu's bottom-right footprint!
-                            val sX = (fromQuickStartX + (1f - fromQuickStartX) * p).coerceAtLeast(0.40f)
-                            val sY = (fromQuickStartY + (1f - fromQuickStartY) * p).coerceAtLeast(0.35f)
-                            transformOrigin = TransformOrigin(0.95f, 0.95f)
-                            scaleX = sX
-                            scaleY = sY
-                            alpha = (p / 0.18f).coerceIn(0f, 1f)
-                        } else {
-                            // Collapsing directly back into the bottom-right 50dp orb (never flashes Quick Menu!)
-                            val fluidPulse = sin(clamped * PI).toFloat() * 0.025f
-                            val sX = (fromOrbStart + (1f - fromOrbStart) * p * (1f + fluidPulse)).coerceAtLeast(0.10f)
-                            val sY = (fromOrbStart + (1f - fromOrbStart) * p * (1f - fluidPulse * 0.3f)).coerceAtLeast(0.10f)
-                            transformOrigin = orbPivotInCard
-                            scaleX = sX
-                            scaleY = sY
-                            alpha = (p / 0.24f).coerceIn(0f, 1f)
-                        }
-                    },
+            // Layer 2: Level-2 Theme & Settings / Customize Panel (BottomEnd-pinned pre-layout, 0 recompositions)
+            val showThemeContent = fromStage == 2 || toStage == 2
+            if (showThemeContent) {
+                Box(
                     modifier = Modifier
+                        .fillMaxSize()
+                        .wrapContentSize(align = Alignment.BottomEnd, unbounded = true)
                         .size(width = fullCardWidth, height = themeCardHeight)
-                        .clickable(
-                            enabled = isThemeFamily,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val p = themeAnim.value
-                                alpha = if (latestStage.value == ReaderMenuStage.THEME_SETTINGS ||
-                                    latestStage.value == ReaderMenuStage.CUSTOMIZE
-                                ) {
-                                    ((p - 0.10f) / 0.36f).coerceIn(0f, 1f)
-                                } else {
-                                    ((p - 0.24f) / 0.36f).coerceIn(0f, 1f)
+                        .blockChildPointerEvents(toStage != 2)
+                        .graphicsLayer {
+                            val rawT = progressAnim.value
+                            val clampedT = rawT.coerceIn(0f, 1f)
+                            val collapseProgress = (clampedT / 0.34f).coerceIn(0f, 1f)
+                            alpha = when {
+                                fromStage == 2 && toStage == 2 -> 1f
+                                toStage == 2 -> {
+                                    val p = ((clampedT - 0.10f) / 0.52f).coerceIn(0f, 1f)
+                                    p * (2f - p)
+                                }
+                                else -> {
+                                    val rem = 1f - collapseProgress
+                                    rem * rem
                                 }
                             }
-                    ) {
+                            transformOrigin = TransformOrigin(1f, 1f)
+                            scaleX = when {
+                                fromStage == 2 && toStage == 2 -> 1f
+                                toStage == 2 -> lerp(0.76f, 1f, rawT)
+                                else -> lerp(1f, 0.90f, clampedT)
+                            }
+                            scaleY = when {
+                                fromStage == 2 && toStage == 2 -> 1f
+                                toStage == 2 -> lerp(0.76f, 1f, rawT)
+                                else -> lerp(1f, 0.90f, clampedT)
+                            }
+                            val driftFactor = when {
+                                fromStage == 2 && toStage == 2 -> 0f
+                                toStage == 2 -> 1f - rawT
+                                else -> rawT
+                            }
+                            translationX = driftFactor * driftXPx
+                            translationY = driftFactor * driftYPx
+                            val blur = when {
+                                fromStage == 2 && toStage == 2 -> 0f
+                                toStage == 2 -> {
+                                    val bp = ((clampedT - 0.08f) / 0.60f).coerceIn(0f, 1f)
+                                    lerp(maxContentBlurPx, 0f, bp * (2f - bp))
+                                }
+                                else -> lerp(0f, exitBlurPx, (collapseProgress * 1.65f).coerceIn(0f, 1f))
+                            }
+                            applyMorphContentBlur(blur)
+                        }
+                ) {
                         AnimatedContent(
                             targetState = lastThemeStage,
                             transitionSpec = {
@@ -856,7 +852,6 @@ fun ReaderMorphGlassControl(
                     }
                 }
             }
-        }
     }
 }
 
@@ -1428,7 +1423,16 @@ private fun ReaderThemeAndSettingsCardContent(
         // 4. 6 Pure-Background Theme Cards in 3x2 Grid (原始 / 安静 / 纸质 / 护眼 / 平静 / 专注)
         // Switching theme ONLY changes page background/color palette without modifying font or typography!
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ReaderPresetTheme.entries.chunked(3).forEach { rowItems ->
+            // Ordered by correlated color temperature (cool -> warm): 专注 -> 安静 -> 原始 -> 护眼 -> 纸质 -> 平静
+            val themesByColorTemp = listOf(
+                ReaderPresetTheme.FOCUS,
+                ReaderPresetTheme.QUIET,
+                ReaderPresetTheme.ORIGINAL,
+                ReaderPresetTheme.EYE_CARE,
+                ReaderPresetTheme.PAPER,
+                ReaderPresetTheme.CALM,
+            )
+            themesByColorTemp.chunked(3).forEach { rowItems ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1438,21 +1442,22 @@ private fun ReaderThemeAndSettingsCardContent(
                         val previewBg = theme.bgColor(resolvedDark)
                         val previewFg = theme.textColor(resolvedDark)
                         val interaction = remember { MutableInteractionSource() }
-                        val pressScale = rememberApplePressScale(interaction, pressedScale = 0.94f)
-                        val selScale by animateFloatAsState(
+                        val pressScaleState = rememberApplePressScaleState(interaction, pressedScale = 0.94f)
+                        val selScaleState = animateFloatAsState(
                             targetValue = if (selected) 1.02f else 1.0f,
                             animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
                             label = "preset_card_sel"
                         )
-                        val cardShape = RoundedCornerShape(18.dp)
+                        val cardShape = remember { RoundedCornerShape(18.dp) }
 
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(82.dp)
                                 .graphicsLayer {
-                                    scaleX = pressScale * selScale
-                                    scaleY = pressScale * selScale
+                                    val s = pressScaleState.value * selScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                 }
                                 .clip(cardShape)
                                 .background(previewBg)
@@ -1737,11 +1742,32 @@ private fun ReaderCustomizeCardContent(
                 }
             }
 
+            // One-tap Simplified / Traditional Chinese conversion
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("简繁转换", color = colors.labelSecondary, fontSize = 13.sp)
+                LiquidGlassSegmentedControl(
+                    items = listOf("原文", "简体", "繁体"),
+                    selectedIndex = settings.chineseScriptMode.coerceIn(0, 2),
+                    onSelect = { idx ->
+                        onUpdateSettings { it.copy(chineseScriptMode = idx) }
+                    },
+                    cornerRadius = 12.dp,
+                    fontSizeSp = 12f,
+                )
+            }
+
             // Fine typography toggles
             ToggleSettingRow(
                 label = "粗体字",
-                checked = settings.boldText,
-                onCheckedChange = { c -> onUpdateSettings { it.copy(boldText = c) } }
+                checked = settings.boldText || settings.fontWeightValue >= 600,
+                onCheckedChange = { c ->
+                    onUpdateSettings {
+                        it.copy(
+                            boldText = c,
+                            fontWeightValue = if (c) 600 else 400,
+                        )
+                    }
+                }
             )
             ToggleSettingRow(
                 label = "两端对齐",
@@ -1749,12 +1775,27 @@ private fun ReaderCustomizeCardContent(
                 onCheckedChange = { c -> onUpdateSettings { it.copy(justifyText = c) } }
             )
             ToggleSettingRow(
+                label = "中英文自动加空格",
+                checked = settings.cjkLatinAutoSpacing,
+                onCheckedChange = { c -> onUpdateSettings { it.copy(cjkLatinAutoSpacing = c) } }
+            )
+            ToggleSettingRow(
+                label = "中文标点挤压（避头尾）",
+                checked = settings.cjkPunctuationCompression,
+                onCheckedChange = { c -> onUpdateSettings { it.copy(cjkPunctuationCompression = c) } }
+            )
+            ToggleSettingRow(
+                label = "首行缩进（2em）",
+                checked = settings.firstLineIndent,
+                onCheckedChange = { c -> onUpdateSettings { it.copy(firstLineIndent = c) } }
+            )
+            ToggleSettingRow(
                 label = "横屏双栏显示",
                 checked = settings.twoColumnLandscape,
                 onCheckedChange = { c -> onUpdateSettings { it.copy(twoColumnLandscape = c) } }
             )
 
-            // Fine spacing sliders
+            // Fine spacing & weight sliders
             SliderSettingRow(
                 label = "字号",
                 valueText = "${settings.fontSizeSp.roundToInt()} sp",
@@ -1762,23 +1803,52 @@ private fun ReaderCustomizeCardContent(
                 range = 12f..34f,
                 onChange = { v -> onUpdateSettings { it.copy(fontSizeSp = v) } }
             )
+            val weightLabel = when ((settings.fontWeightValue / 100) * 100) {
+                300 -> "细体 300"
+                400 -> "常规 400"
+                500 -> "中等 500"
+                600 -> "半粗 600"
+                else -> "粗体 700"
+            }
+            SliderSettingRow(
+                label = "字重 (Weight)",
+                valueText = weightLabel,
+                value = settings.fontWeightValue.toFloat(),
+                range = 300f..700f,
+                onChange = { v ->
+                    val snapped = ((v / 100f).roundToInt() * 100).coerceIn(300, 700)
+                    onUpdateSettings {
+                        it.copy(
+                            fontWeightValue = snapped,
+                            boldText = snapped >= 600,
+                        )
+                    }
+                }
+            )
             SliderSettingRow(
                 label = "行距",
-                valueText = String.format("%.2fx", settings.lineHeight),
+                valueText = String.format(Locale.US, "%.2fx", settings.lineHeight),
                 value = settings.lineHeight,
                 range = 1.2f..2.4f,
                 onChange = { v -> onUpdateSettings { it.copy(lineHeight = v) } }
             )
             SliderSettingRow(
+                label = "段距",
+                valueText = String.format(Locale.US, "%.2fem", settings.paragraphSpacingEm),
+                value = settings.paragraphSpacingEm,
+                range = 0f..2.0f,
+                onChange = { v -> onUpdateSettings { it.copy(paragraphSpacingEm = v) } }
+            )
+            SliderSettingRow(
                 label = "字距",
-                valueText = String.format("%.2fem", settings.letterSpacingEm),
+                valueText = String.format(Locale.US, "%.2fem", settings.letterSpacingEm),
                 value = settings.letterSpacingEm,
                 range = -0.02f..0.20f,
                 onChange = { v -> onUpdateSettings { it.copy(letterSpacingEm = v) } }
             )
             SliderSettingRow(
                 label = "词距",
-                valueText = String.format("%.2fem", settings.wordSpacingEm),
+                valueText = String.format(Locale.US, "%.2fem", settings.wordSpacingEm),
                 value = settings.wordSpacingEm,
                 range = 0f..0.40f,
                 onChange = { v -> onUpdateSettings { it.copy(wordSpacingEm = v) } }
@@ -1787,7 +1857,7 @@ private fun ReaderCustomizeCardContent(
                 label = "左右边距",
                 valueText = "${settings.marginHorizontalDp.roundToInt()} dp",
                 value = settings.marginHorizontalDp,
-                range = 8f..48f,
+                range = 8f..72f,
                 onChange = { v -> onUpdateSettings { it.copy(marginHorizontalDp = v) } }
             )
             SliderSettingRow(
@@ -1841,6 +1911,7 @@ private fun ReaderCustomizeCardContent(
                         if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
                         RoundedCornerShape(12.dp)
                     )
+                    .onGloballyPositioned { tapZoneArrowCoords = it }
                     .clickable { onOpenTapZoneEditor(tapZoneArrowCoords.toAnchorBoundsPx()) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1882,7 +1953,6 @@ private fun ReaderCustomizeCardContent(
                         tint = colors.labelTertiary,
                         modifier = Modifier
                             .size(18.dp)
-                            .onGloballyPositioned { tapZoneArrowCoords = it }
                     )
                 }
             }
@@ -1915,6 +1985,7 @@ private fun ReaderCustomizeCardContent(
                         if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
                         RoundedCornerShape(12.dp)
                     )
+                    .onGloballyPositioned { highlightArrowCoords = it }
                     .clickable { onOpenHighlightColorEditor(highlightArrowCoords.toAnchorBoundsPx()) }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1956,7 +2027,6 @@ private fun ReaderCustomizeCardContent(
                         tint = colors.labelTertiary,
                         modifier = Modifier
                             .size(18.dp)
-                            .onGloballyPositioned { highlightArrowCoords = it }
                     )
                 }
             }
@@ -2017,13 +2087,19 @@ private fun ReaderCustomizeCardContent(
                             it.copy(
                                 fontFamilyId = "serif",
                                 boldText = false,
+                                fontWeightValue = 400,
                                 justifyText = true,
+                                cjkLatinAutoSpacing = true,
+                                cjkPunctuationCompression = true,
+                                firstLineIndent = false,
+                                chineseScriptMode = 0,
                                 fontSizeSp = 18f,
                                 lineHeight = 1.65f,
+                                paragraphSpacingEm = 0.60f,
                                 letterSpacingEm = 0.02f,
                                 wordSpacingEm = 0f,
-                                marginHorizontalDp = 22f,
-                                marginVerticalDp = 18f,
+                                marginHorizontalDp = 43f,
+                                marginVerticalDp = 32f,
                                 brightnessOverride = -1f,
                             )
                         }
@@ -2156,6 +2232,7 @@ fun ReaderTocAndAnnotationsSheet(
         expandedWidth = 364.dp,
         expandedHeight = 568.dp,
         expandedCornerRadius = 30.dp,
+        triggerStyle = MorphTriggerStyle.CircleGlass,
         preferHorizontalCenter = true,
         scrimAlphaBoost = true,
         onDismiss = onDismiss,
@@ -2564,6 +2641,7 @@ fun ReaderSearchSheet(
         expandedWidth = 364.dp,
         expandedHeight = 548.dp,
         expandedCornerRadius = 30.dp,
+        triggerStyle = MorphTriggerStyle.CircleGlass,
         preferHorizontalCenter = true,
         scrimAlphaBoost = true,
         onDismiss = {
@@ -3281,7 +3359,7 @@ fun NoteEditorDialog(
                             onHueChange = { h ->
                                 inlineHue = h
                                 val argb = android.graphics.Color.HSVToColor(floatArrayOf(h, inlineSat, inlineVal))
-                                inlineHex = String.format("#%06X", argb and 0xFFFFFF)
+                                inlineHex = String.format(Locale.US, "#%06X", argb and 0xFFFFFF)
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -3470,6 +3548,7 @@ fun TapZoneEditorSheet(
         expandedWidth = 356.dp,
         expandedHeight = 568.dp,
         expandedCornerRadius = 30.dp,
+        triggerStyle = MorphTriggerStyle.RowCard,
         preferHorizontalCenter = true,
         scrimAlphaBoost = true,
         onDismiss = onDismiss,
@@ -4024,7 +4103,7 @@ fun CustomHighlightColorEditorSheet(
         sat = nextS
         value = nextV
         val argb = android.graphics.Color.HSVToColor(floatArrayOf(nextH, nextS, nextV))
-        val norm = String.format("#%06X", argb and 0xFFFFFF)
+        val norm = String.format(Locale.US, "#%06X", argb and 0xFFFFFF)
         hexInput = norm
         val matched = CuratedHighlightSwatches.firstOrNull { it.second.equals(norm, ignoreCase = true) }?.first
         if (matched != null) {
@@ -4039,7 +4118,7 @@ fun CustomHighlightColorEditorSheet(
     }
     val liveHex = remember(hue, sat, value) {
         val argb = android.graphics.Color.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), value.coerceIn(0f, 1f)))
-        String.format("#%06X", argb and 0xFFFFFF)
+        String.format(Locale.US, "#%06X", argb and 0xFFFFFF)
     }
 
     LiquidGlassAnchoredMorphPopover(
@@ -4049,6 +4128,7 @@ fun CustomHighlightColorEditorSheet(
         expandedWidth = 356.dp,
         expandedHeight = 610.dp,
         expandedCornerRadius = 30.dp,
+        triggerStyle = MorphTriggerStyle.RowCard,
         preferHorizontalCenter = true,
         scrimAlphaBoost = true,
         onDismiss = onDismiss,

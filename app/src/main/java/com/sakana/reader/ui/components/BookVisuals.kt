@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -644,7 +645,11 @@ fun BookActionSheet(
 ) {
     val colors = ReaderTheme.colors
     var activeSubSheet by remember { mutableStateOf<BookActionSubSheet?>(null) }
+    var displayedSubSheet by remember { mutableStateOf<BookActionSubSheet?>(null) }
     var subSheetAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
+    if (activeSubSheet != null) {
+        displayedSubSheet = activeSubSheet
+    }
     val glassDivider = if (colors.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
     val glassChipBg = if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.56f)
     val glassChipBorder = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f)
@@ -652,6 +657,7 @@ fun BookActionSheet(
     LaunchedEffect(visible) {
         if (!visible) {
             activeSubSheet = null
+            displayedSubSheet = null
         }
     }
 
@@ -659,8 +665,19 @@ fun BookActionSheet(
         activeSubSheet = null
     }
 
-    // Matches iOS 26 Apple Books Video 1: compact Liquid Glass popover blooming straight from the tapped "···" button!
-    // Stays visible beneath secondary popovers so the first-level menu is preserved in the stack.
+    val parentRecedeScaleState = animateFloatAsState(
+        targetValue = if (activeSubSheet != null) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 300f),
+        label = "book_parent_recede"
+    )
+    val subChevronRotationState = animateFloatAsState(
+        targetValue = if (activeSubSheet != null) 90f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 240f),
+        label = "book_sub_chevron"
+    )
+    val customColCount = remember(collections) { collections.count { !it.isSystem } }
+
+    // Layer 1: Primary BookActionSheet popover (remains visible underneath when a submenu stacks on top)
     LiquidGlassAnchoredMorphPopover(
         visible = visible && book != null,
         anchorBounds = anchorBounds,
@@ -668,19 +685,24 @@ fun BookActionSheet(
         expandedWidth = 256.dp,
         expandedHeight = 336.dp,
         expandedCornerRadius = 28.dp,
+        triggerStyle = MorphTriggerStyle.BareIcon,
         onDismiss = onDismiss,
     ) {
         if (book != null) {
-            var collectionsArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-            var renameArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-            var deleteArrowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            var collectionsRowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            var renameRowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            var deleteRowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        val s = parentRecedeScaleState.value
+                        scaleX = s
+                        scaleY = s
+                    }
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top 2-button quick bar matching Video 1 (分享 / 想读清单)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -729,9 +751,9 @@ fun BookActionSheet(
                         icon = Icons.Rounded.FolderOpen,
                         label = "添加到合集…",
                         trailingArrow = true,
-                        onArrowPositioned = { collectionsArrowCoords = it },
+                        onArrowPositioned = { collectionsRowCoords = it },
                         onClick = {
-                            subSheetAnchor = collectionsArrowCoords.toAnchorBoundsPx() ?: anchorBounds
+                            subSheetAnchor = collectionsRowCoords.toAnchorBoundsPx() ?: anchorBounds
                             activeSubSheet = BookActionSubSheet.COLLECTIONS
                         }
                     )
@@ -748,9 +770,9 @@ fun BookActionSheet(
                         icon = Icons.Rounded.Edit,
                         label = "重新命名…",
                         trailingArrow = true,
-                        onArrowPositioned = { renameArrowCoords = it },
+                        onArrowPositioned = { renameRowCoords = it },
                         onClick = {
-                            subSheetAnchor = renameArrowCoords.toAnchorBoundsPx() ?: anchorBounds
+                            subSheetAnchor = renameRowCoords.toAnchorBoundsPx() ?: anchorBounds
                             activeSubSheet = BookActionSubSheet.EDIT_METADATA
                         }
                     )
@@ -767,9 +789,9 @@ fun BookActionSheet(
                     label = "移除…",
                     tint = colors.destructiveRed,
                     trailingArrow = true,
-                    onArrowPositioned = { deleteArrowCoords = it },
+                    onArrowPositioned = { deleteRowCoords = it },
                     onClick = {
-                        subSheetAnchor = deleteArrowCoords.toAnchorBoundsPx() ?: anchorBounds
+                        subSheetAnchor = deleteRowCoords.toAnchorBoundsPx() ?: anchorBounds
                         activeSubSheet = BookActionSubSheet.DELETE_CONFIRM
                     }
                 )
@@ -777,246 +799,289 @@ fun BookActionSheet(
         }
     }
 
-    // Secondary Liquid Glass Popover 1: Rename Book Title & Author (blooms right from the row chevron!)
-    LiquidGlassAnchoredMorphPopover(
-        visible = visible && book != null && activeSubSheet == BookActionSubSheet.EDIT_METADATA,
-        anchorBounds = subSheetAnchor ?: anchorBounds,
-        backdrop = backdrop,
-        expandedWidth = 318.dp,
-        expandedHeight = 286.dp,
-        expandedCornerRadius = 26.dp,
-        preferHorizontalCenter = true,
-        scrimAlphaBoost = true,
-        onDismiss = { activeSubSheet = null },
-    ) {
-        if (book != null) {
-            var titleInput by remember(book.id, book.title) { mutableStateOf(book.title) }
-            var authorInput by remember(book.id, book.author) { mutableStateOf(book.author) }
-            val canSave = titleInput.trim().isNotEmpty()
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "修改书名与作者",
-                        color = colors.labelPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    OutlinedTextField(
-                        value = titleInput,
-                        onValueChange = { titleInput = it },
-                        label = { Text("书名") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = authorInput,
-                        onValueChange = { authorInput = it },
-                        label = { Text("作者") },
-                        placeholder = { Text("未知作者") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(glassChipBg)
-                            .border(0.7.dp, glassChipBorder, CircleShape)
-                            .clickable { activeSubSheet = null }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (canSave) colors.accentBlue else colors.accentBlue.copy(alpha = 0.35f))
-                            .clickable(enabled = canSave) {
-                                onEditMetadata(titleInput.trim(), authorInput.trim())
-                                activeSubSheet = null
-                                onDismiss()
-                            }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("保存", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
+    // Layer 2: Stacked Submenu Liquid Glass Popover blooming directly from the tapped row ON TOP of Layer 1
+    val currentSub = displayedSubSheet
+    val subWidth = when (currentSub) {
+        BookActionSubSheet.DELETE_CONFIRM -> 272.dp
+        BookActionSubSheet.EDIT_METADATA -> 296.dp
+        BookActionSubSheet.COLLECTIONS -> 296.dp
+        null -> 272.dp
+    }
+    val subHeight = when (currentSub) {
+        BookActionSubSheet.DELETE_CONFIRM -> 214.dp
+        BookActionSubSheet.EDIT_METADATA -> 288.dp
+        BookActionSubSheet.COLLECTIONS -> if (customColCount == 0) 236.dp else (232 + customColCount.coerceAtMost(4) * 44).dp
+        null -> 220.dp
     }
 
-    // Secondary Liquid Glass Popover 2: Manage Collections (blooms right from the row chevron!)
     LiquidGlassAnchoredMorphPopover(
-        visible = visible && book != null && activeSubSheet == BookActionSubSheet.COLLECTIONS,
+        visible = visible && book != null && activeSubSheet != null,
         anchorBounds = subSheetAnchor ?: anchorBounds,
         backdrop = backdrop,
-        expandedWidth = 318.dp,
-        expandedHeight = 368.dp,
+        expandedWidth = subWidth,
+        expandedHeight = subHeight,
         expandedCornerRadius = 26.dp,
-        preferHorizontalCenter = true,
+        triggerStyle = MorphTriggerStyle.RowCard,
         scrimAlphaBoost = true,
         onDismiss = { activeSubSheet = null },
     ) {
-        if (book != null) {
-            val customCols = collections.filter { !it.isSystem }
-            val currentColIds = crossRefs.filter { it.bookId == book.id }.map { it.collectionId }.toSet()
-            var newColName by remember { mutableStateOf("") }
+        if (book != null && currentSub != null) {
+            val headerIcon = when (currentSub) {
+                BookActionSubSheet.COLLECTIONS -> Icons.Rounded.FolderOpen
+                BookActionSubSheet.EDIT_METADATA -> Icons.Rounded.Edit
+                BookActionSubSheet.DELETE_CONFIRM -> Icons.Rounded.DeleteOutline
+            }
+            val headerLabel = when (currentSub) {
+                BookActionSubSheet.COLLECTIONS -> "添加到合集"
+                BookActionSubSheet.EDIT_METADATA -> "重新命名"
+                BookActionSubSheet.DELETE_CONFIRM -> "移除图书"
+            }
+            val headerTint = if (currentSub == BookActionSubSheet.DELETE_CONFIRM) {
+                colors.destructiveRed
+            } else {
+                colors.labelPrimary
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                    .padding(vertical = 8.dp)
             ) {
-                Text(
-                    text = "管理所属合集",
-                    color = colors.labelPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Column(
+                // Clickable accordion header row with rotating `>` <-> `v` chevron
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .fillMaxWidth()
+                        .clickable { activeSubSheet = null }
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (customCols.isEmpty()) {
-                        Text("还没有自定义合集，在下方创建一个吧。", color = colors.labelSecondary, fontSize = 13.5.sp)
-                    } else {
-                        customCols.forEach { col ->
-                            val included = col.id in currentColIds
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(11.dp))
-                                    .background(if (included) colors.accentBlue.copy(alpha = if (colors.isDark) 0.20f else 0.12f) else glassChipBg)
-                                    .border(0.7.dp, glassChipBorder, RoundedCornerShape(11.dp))
-                                    .clickable { onToggleCollection(col.id, !included) }
-                                    .padding(vertical = 10.dp, horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(col.name, color = colors.labelPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
-                                if (included) {
-                                    Icon(Icons.Rounded.Check, null, tint = colors.accentBlue, modifier = Modifier.size(19.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = newColName,
-                            onValueChange = { newColName = it },
-                            placeholder = { Text("新建合集名称", fontSize = 13.sp) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        TextButton(
-                            onClick = {
-                                if (newColName.isNotBlank()) {
-                                    onCreateCollection(newColName.trim())
-                                    newColName = ""
-                                }
-                            }
-                        ) {
-                            Icon(Icons.Rounded.CreateNewFolder, null, tint = colors.accentBlue)
-                        }
-                    }
-                    Box(
+                    Icon(
+                        imageVector = headerIcon,
+                        contentDescription = null,
+                        tint = headerTint,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = headerLabel,
+                        color = headerTint,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "返回上级菜单",
+                        tint = colors.labelSecondary,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(CircleShape)
-                            .background(colors.accentBlue)
-                            .clickable { activeSubSheet = null }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("完成", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
+                            .size(20.dp)
+                            .graphicsLayer {
+                                rotationZ = subChevronRotationState.value
+                            }
+                    )
                 }
-            }
-        }
-    }
 
-    // Secondary Liquid Glass Popover 3: Delete Confirmation (blooms right from the row chevron!)
-    LiquidGlassAnchoredMorphPopover(
-        visible = visible && book != null && activeSubSheet == BookActionSubSheet.DELETE_CONFIRM,
-        anchorBounds = subSheetAnchor ?: anchorBounds,
-        backdrop = backdrop,
-        expandedWidth = 304.dp,
-        expandedHeight = 196.dp,
-        expandedCornerRadius = 26.dp,
-        preferHorizontalCenter = true,
-        scrimAlphaBoost = true,
-        onDismiss = { activeSubSheet = null },
-    ) {
-        if (book != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "移除图书",
-                        color = colors.labelPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "确定要从离线书库中删除《${book.title}》吗？本书的本地副本与批注也会一并删除。",
-                        color = colors.labelSecondary,
-                        fontSize = 13.sp,
-                        lineHeight = 18.5.sp
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                HorizontalDivider(
+                    color = glassDivider,
+                    thickness = 0.55.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(glassChipBg)
-                            .border(0.7.dp, glassChipBorder, CircleShape)
-                            .clickable { activeSubSheet = null }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(colors.destructiveRed)
-                            .clickable {
-                                activeSubSheet = null
-                                onDismiss()
-                                onDeleteBook()
+                    when (currentSub) {
+                        BookActionSubSheet.EDIT_METADATA -> {
+                            var titleInput by remember(book.id, book.title) { mutableStateOf(book.title) }
+                            var authorInput by remember(book.id, book.author) { mutableStateOf(book.author) }
+                            val canSave = titleInput.trim().isNotEmpty()
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedTextField(
+                                        value = titleInput,
+                                        onValueChange = { titleInput = it },
+                                        label = { Text("书名") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    OutlinedTextField(
+                                        value = authorInput,
+                                        onValueChange = { authorInput = it },
+                                        label = { Text("作者") },
+                                        placeholder = { Text("未知作者") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .background(glassChipBg)
+                                            .border(0.7.dp, glassChipBorder, CircleShape)
+                                            .clickable { activeSubSheet = null }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .background(if (canSave) colors.accentBlue else colors.accentBlue.copy(alpha = 0.35f))
+                                            .clickable(enabled = canSave) {
+                                                onEditMetadata(titleInput.trim(), authorInput.trim())
+                                                activeSubSheet = null
+                                                onDismiss()
+                                            }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("保存", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("删除", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        BookActionSubSheet.COLLECTIONS -> {
+                            val customCols = collections.filter { !it.isSystem }
+                            val currentColIds = crossRefs.filter { it.bookId == book.id }.map { it.collectionId }.toSet()
+                            var newColName by remember { mutableStateOf("") }
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(bottom = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (customCols.isEmpty()) {
+                                        Text(
+                                            "还没有自定义合集，在下方创建一个吧。",
+                                            color = colors.labelSecondary,
+                                            fontSize = 13.5.sp,
+                                            modifier = Modifier.padding(top = 6.dp)
+                                        )
+                                    } else {
+                                        customCols.forEach { col ->
+                                            val included = col.id in currentColIds
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(11.dp))
+                                                    .background(
+                                                        if (included) colors.accentBlue.copy(alpha = if (colors.isDark) 0.20f else 0.12f)
+                                                        else glassChipBg
+                                                    )
+                                                    .border(0.7.dp, glassChipBorder, RoundedCornerShape(11.dp))
+                                                    .clickable { onToggleCollection(col.id, !included) }
+                                                    .padding(vertical = 9.dp, horizontal = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Text(col.name, color = colors.labelPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                                                if (included) {
+                                                    Icon(Icons.Rounded.Check, null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        OutlinedTextField(
+                                            value = newColName,
+                                            onValueChange = { newColName = it },
+                                            placeholder = { Text("新建合集名称", fontSize = 13.sp) },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        TextButton(
+                                            onClick = {
+                                                if (newColName.isNotBlank()) {
+                                                    onCreateCollection(newColName.trim())
+                                                    newColName = ""
+                                                }
+                                            }
+                                        ) {
+                                            Icon(Icons.Rounded.CreateNewFolder, null, tint = colors.accentBlue)
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(CircleShape)
+                                            .background(colors.accentBlue)
+                                            .clickable { activeSubSheet = null }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("完成", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+
+                        BookActionSubSheet.DELETE_CONFIRM -> {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "确定要从离线书库中删除《${book.title}》吗？本书的本地副本与批注也会一并删除。",
+                                    color = colors.labelSecondary,
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 19.sp
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .background(glassChipBg)
+                                            .border(0.7.dp, glassChipBorder, CircleShape)
+                                            .clickable { activeSubSheet = null }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(CircleShape)
+                                            .background(colors.destructiveRed)
+                                            .clickable {
+                                                activeSubSheet = null
+                                                onDismiss()
+                                                onDeleteBook()
+                                            }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("确认删除", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1077,6 +1142,7 @@ private fun SheetActionItem(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
+            .then(if (onArrowPositioned != null) Modifier.onGloballyPositioned(onArrowPositioned) else Modifier)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -1101,15 +1167,7 @@ private fun SheetActionItem(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = if (tint == colors.destructiveRed) colors.destructiveRed.copy(alpha = 0.7f) else colors.labelTertiary,
-                modifier = Modifier
-                    .size(17.dp)
-                    .then(
-                        if (onArrowPositioned != null) {
-                            Modifier.onGloballyPositioned(onArrowPositioned)
-                        } else {
-                            Modifier
-                        }
-                    )
+                modifier = Modifier.size(17.dp)
             )
         }
     }

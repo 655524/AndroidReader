@@ -40,7 +40,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.StopCircle
@@ -85,6 +84,10 @@ import com.sakana.reader.ui.components.LiquidGlassCircleButton
 import com.sakana.reader.ui.components.LiquidGlassSegmentedControl
 import com.sakana.reader.ui.components.LocalBookCoverBoundsRegistry
 import com.sakana.reader.ui.components.LocalStableStatusBarTop
+import com.sakana.reader.ui.components.morphTriggerVisibility
+import com.sakana.reader.ui.components.AnimatedLiquidDotsIcon
+import com.sakana.reader.ui.components.LocalActiveBookActionId
+import com.sakana.reader.ui.components.MorphIconMotion
 import com.sakana.reader.ui.components.toAnchorBoundsPx
 import com.sakana.reader.ui.sources.OnlineCoverThumbnail
 import com.sakana.reader.ui.theme.ReaderTheme
@@ -110,6 +113,7 @@ fun SearchScreen(
     onOpenBook: (BookEntity) -> Unit,
     onBookMoreClick: (BookEntity, AnchorBoundsPx) -> Unit,
     onOpenBookSourceManager: (AnchorBoundsPx?) -> Unit = {},
+    isBookSourceManagerExpanded: Boolean = false,
     onSelectOnlineBook: (OnlineBookSearchResult, AnchorBoundsPx?) -> Unit = { _, _ -> },
 ) {
     val colors = ReaderTheme.colors
@@ -258,7 +262,9 @@ fun SearchScreen(
                     size = 40.dp,
                     iconSize = 20.dp,
                     onClick = { onOpenBookSourceManager(globeAnchorBounds) },
-                    modifier = Modifier.onGloballyPositioned { coords ->
+                    modifier = Modifier
+                        .morphTriggerVisibility(isBookSourceManagerExpanded, MorphIconMotion.PillPress)
+                        .onGloballyPositioned { coords ->
                         val pos = coords.positionInRoot()
                         globeAnchorBounds = AnchorBoundsPx(
                             left = pos.x,
@@ -508,7 +514,7 @@ fun SearchScreen(
                                                 )
                                             }
                                         ) {
-                                            Icon(Icons.Rounded.MoreHoriz, "更多", tint = colors.labelSecondary)
+                                            AnimatedLiquidDotsIcon(expanded = LocalActiveBookActionId.current == book.id, tint = colors.labelSecondary)
                                         }
                                     }
                                     HorizontalDivider(
