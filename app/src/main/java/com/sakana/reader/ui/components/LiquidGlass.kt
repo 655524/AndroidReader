@@ -638,8 +638,9 @@ half4 main(float2 coord) {
     float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
 
     float2 refractedCoord = coord + float2(dX * grad.x, dY * grad.y);
-    float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
-    float2 dispersedCoord = float2(dX * 0.35 * grad.x, dY * grad.y) * dispersionIntensity;
+    float edgeFactor = smoothstep(0.0, 1.0, 1.0 - min(tX, tY));
+    float dispersionIntensity = chromaticAberration * edgeFactor * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+    float2 dispersedCoord = float2(dX * 0.32 * grad.x, dY * grad.y) * dispersionIntensity;
 
     half4 color = half4(0.0);
 
@@ -685,11 +686,11 @@ private fun BackdropEffectScope.inwardPinchLens(
     horizHeight: Float,
     horizAmount: Float,
     depthEffect: Float = 0.35f,
-    chromaticAberration: Float = 0.95f,
+    chromaticAberration: Float = 0.72f,
 ) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     if (refractionHeight <= 0.5f || refractionAmount <= 0.5f) return
-    padding = max(padding, refractionAmount)
+    padding = max(padding, max(refractionAmount, horizAmount * 0.35f))
     val radius = min(size.width, size.height) * 0.5f
     val shader = obtainRuntimeShader("NavPillHybridLens", NAV_PILL_INWARD_LENS_SHADER)
     shader.setFloatUniform("size", size.width, size.height)
@@ -791,6 +792,22 @@ fun LiquidGlassBottomNavBar(
             )
         }
     }
+    // Cached zero-allocation meniscus brushes for the sliding glass droplet (modulated via drawRect alpha)
+    val pillTopMeniscusBrush = remember {
+        Brush.verticalGradient(
+            0.00f to Color.White,
+            0.14f to Color.Transparent,
+            1.00f to Color.Transparent,
+        )
+    }
+    val pillBottomMeniscusBrush = remember(colors.isDark) {
+        val rimTint = if (colors.isDark) Color.White else Color.Black
+        Brush.verticalGradient(
+            0.00f to Color.Transparent,
+            0.88f to Color.Transparent,
+            1.00f to rimTint,
+        )
+    }
 
     val navHorizontalPad = if (items.size >= 4) 18.dp else 36.dp
     Box(
@@ -844,7 +861,7 @@ fun LiquidGlassBottomNavBar(
                             )
                             blur((if (colors.isDark) 2.2.dp else lerp(1.8f, 2.4f, smoothDarkOverlapState.value).dp).toPx())
                             lens(
-                                refractionHeight = (if (colors.isDark) 15.dp else 15.dp).toPx(),
+                                refractionHeight = 15.dp.toPx(),
                                 refractionAmount = (if (colors.isDark) 24.dp else 26.dp).toPx(),
                                 depthEffect = true,
                                 chromaticAberration = false,
@@ -914,7 +931,7 @@ fun LiquidGlassBottomNavBar(
                     .drawWithContent {
                         drawContent()
                         val p = pressProgressState.value
-                        val strokePx = (if (colors.isDark) lerp(0.85f, 1.05f, p) else lerp(0.85f, 1.05f, p)).dp.toPx()
+                        val strokePx = lerp(0.85f, 1.05f, p).dp.toPx()
                         val half = strokePx * 0.5f
                         val r = (size.height * 0.5f - half).coerceAtLeast(0f)
                         val rimBrush = if (colors.isDark) {
@@ -991,7 +1008,7 @@ fun LiquidGlassBottomNavBar(
                     items.forEachIndexed { index, item ->
                         val isHovered = index == activePreviewIndex
                         val itemScaleState = animateFloatAsState(
-                            targetValue = if (isHovered && isPressedOrDragging) 1.08f else 1.0f,
+                            targetValue = if (isHovered && isPressedOrDragging) 1.05f else 1.0f,
                             animationSpec = spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMedium),
                             label = "tab_item_scale"
                         )
@@ -1134,8 +1151,8 @@ fun LiquidGlassBottomNavBar(
                                 val slot = if (isScrubbingPill) livePillSlot else pillFractionAnim.value
                                 val p = pressProgressState.value
                                 val stretchFactor = abs(smoothVelocityState.value)
-                                val sx = lerp(1.0f, 1.32f, p) * (1f + stretchFactor * 0.14f)
-                                val sy = lerp(1.0f, 1.32f, p) * (1f - stretchFactor * 0.12f)
+                                val sx = lerp(1.0f, 1.15f, p) * (1f + stretchFactor * 0.08f)
+                                val sy = lerp(1.0f, 1.18f, p) * (1f - stretchFactor * 0.07f)
                                 val pillW = (itemWidthPx * sx).roundToInt().coerceAtLeast(1)
                                 val pillH = (trackHeightPx * sy).roundToInt().coerceAtLeast(1)
                                 val placeable = measurable.measure(Constraints.fixed(pillW, pillH))
@@ -1154,57 +1171,57 @@ fun LiquidGlassBottomNavBar(
                                     vibrancy()
                                     colorControls(
                                         brightness = if (colors.isDark) {
-                                            lerp(0.03f, 0.05f, p)
+                                            lerp(0.03f, 0.045f, p)
                                         } else {
-                                            lerp(0.00f, 0.02f, p)
+                                            lerp(0.00f, 0.012f, p)
                                         },
                                         contrast = if (colors.isDark) {
-                                            lerp(1.03f, 1.08f, p)
+                                            lerp(1.03f, 1.06f, p)
                                         } else {
-                                            lerp(1.01f, 1.06f, p)
+                                            lerp(1.01f, 1.045f, p)
                                         },
                                         saturation = if (colors.isDark) {
-                                            lerp(1.10f, 1.28f, p)
+                                            lerp(1.10f, 1.24f, p)
                                         } else {
-                                            lerp(1.06f, 1.32f, p)
+                                            lerp(1.06f, 1.24f, p)
                                         },
                                     )
                                     if (p > 0.01f) {
                                         inwardPinchLens(
-                                            refractionHeight = lerp(0f, 22f, p).dp.toPx(),
-                                            refractionAmount = lerp(0f, 3.2f, p).dp.toPx(),
-                                            horizHeight = lerp(0f, 14f, p).dp.toPx(),
-                                            horizAmount = lerp(0f, 14f, p).dp.toPx(),
-                                            depthEffect = 0.35f,
-                                            chromaticAberration = 0.95f,
+                                            refractionHeight = lerp(0f, 18.5f, p).dp.toPx(),
+                                            refractionAmount = lerp(0f, 2.7f, p).dp.toPx(),
+                                            horizHeight = lerp(0f, 12.0f, p).dp.toPx(),
+                                            horizAmount = lerp(0f, 11.5f, p).dp.toPx(),
+                                            depthEffect = 0.32f,
+                                            chromaticAberration = 0.72f,
                                         )
                                     }
                                 },
                                 highlight = {
                                     val p = pressProgressState.value
-                                    val dynamicHighlightAngle = 45f + smoothVelocityState.value * 26f
+                                    val dynamicHighlightAngle = 45f + smoothVelocityState.value * 24f
                                     if (colors.isDark) {
                                         Highlight(
-                                            width = lerp(0.60f, 1.20f, p).dp,
-                                            blurRadius = lerp(0.45f, 0.75f, p).dp,
-                                            alpha = lerp(0.45f, 0.72f, p),
+                                            width = lerp(0.55f, 1.00f, p).dp,
+                                            blurRadius = lerp(0.45f, 0.70f, p).dp,
+                                            alpha = lerp(0.42f, 0.66f, p),
                                             style = HighlightStyle.Default(
-                                                color = Color.White.copy(alpha = lerp(0.18f, 0.30f, p)),
+                                                color = Color.White.copy(alpha = lerp(0.16f, 0.26f, p)),
                                                 blendMode = BlendMode.Plus,
                                                 angle = dynamicHighlightAngle,
-                                                falloff = lerp(1.60f, 1.30f, p),
+                                                falloff = lerp(1.65f, 1.42f, p),
                                             )
                                         )
                                     } else {
                                         Highlight(
-                                            width = lerp(0.55f, 1.30f, p).dp,
-                                            blurRadius = lerp(0.45f, 0.80f, p).dp,
-                                            alpha = lerp(0.35f, 0.68f, p),
+                                            width = lerp(0.55f, 1.05f, p).dp,
+                                            blurRadius = lerp(0.45f, 0.75f, p).dp,
+                                            alpha = lerp(0.32f, 0.62f, p),
                                             style = HighlightStyle.Default(
-                                                color = Color.White.copy(alpha = lerp(0.35f, 0.52f, p)),
+                                                color = Color.White.copy(alpha = lerp(0.32f, 0.46f, p)),
                                                 blendMode = BlendMode.SrcOver,
                                                 angle = dynamicHighlightAngle,
-                                                falloff = lerp(1.55f, 1.28f, p),
+                                                falloff = lerp(1.60f, 1.40f, p),
                                             )
                                         )
                                     }
@@ -1212,25 +1229,25 @@ fun LiquidGlassBottomNavBar(
                                 shadow = {
                                     val p = pressProgressState.value
                                     Shadow(
-                                        radius = lerp(0f, 11.5f, p).dp,
-                                        offset = DpOffset(0.dp, lerp(0f, 4.5f, p).dp),
-                                        color = Color.Black.copy(alpha = if (colors.isDark) lerp(0f, 0.44f, p) else lerp(0f, 0.24f, p)),
+                                        radius = lerp(0f, 9.5f, p).dp,
+                                        offset = DpOffset(0.dp, lerp(0f, 3.5f, p).dp),
+                                        color = Color.Black.copy(alpha = if (colors.isDark) lerp(0f, 0.36f, p) else lerp(0f, 0.18f, p)),
                                     )
                                 },
                                 innerShadow = {
                                     val p = pressProgressState.value
                                     if (colors.isDark) {
                                         InnerShadow(
-                                            radius = lerp(5f, 9f, p).dp,
-                                            offset = DpOffset(0.dp, lerp(0.8f, 1.5f, p).dp),
-                                            color = Color.White.copy(alpha = lerp(0.03f, 0.05f, p)),
+                                            radius = lerp(4.5f, 7.2f, p).dp,
+                                            offset = DpOffset(0.dp, lerp(0.7f, 1.2f, p).dp),
+                                            color = Color.White.copy(alpha = lerp(0.025f, 0.042f, p)),
                                             blendMode = BlendMode.Plus,
                                         )
                                     } else {
                                         InnerShadow(
-                                            radius = lerp(4f, 8.5f, p).dp,
-                                            offset = DpOffset(0.dp, lerp(0.6f, 1.5f, p).dp),
-                                            color = Color.Black.copy(alpha = lerp(0.03f, 0.075f, p)),
+                                            radius = lerp(3.5f, 6.5f, p).dp,
+                                            offset = DpOffset(0.dp, lerp(0.5f, 1.1f, p).dp),
+                                            color = Color.Black.copy(alpha = lerp(0.025f, 0.045f, p)),
                                         )
                                     }
                                 },
@@ -1242,23 +1259,14 @@ fun LiquidGlassBottomNavBar(
                                         // Calm frosted silver capsule at rest -> 100% pure crystal water droplet when held!
                                         drawRect(Color(0xFFD8DCE6).copy(alpha = lerp(0.34f, 0.0f, p)))
                                     }
-                                    // Delicate top glass meniscus sheen
+                                    // Crisp edge-only top & bottom glass meniscus (center 14%-88% stays crystal clear)
                                     drawRect(
-                                        brush = if (colors.isDark) {
-                                            Brush.verticalGradient(
-                                                0.00f to Color.White.copy(alpha = lerp(0.05f, 0.11f, p)),
-                                                0.22f to Color.Transparent,
-                                                0.82f to Color.Transparent,
-                                                1.00f to Color.White.copy(alpha = lerp(0.02f, 0.05f, p)),
-                                            )
-                                        } else {
-                                            Brush.verticalGradient(
-                                                0.00f to Color.White.copy(alpha = lerp(0.16f, 0.24f, p)),
-                                                0.22f to Color.Transparent,
-                                                0.82f to Color.Transparent,
-                                                1.00f to Color.Black.copy(alpha = lerp(0.02f, 0.04f, p)),
-                                            )
-                                        }
+                                        brush = pillTopMeniscusBrush,
+                                        alpha = if (colors.isDark) lerp(0.045f, 0.085f, p) else lerp(0.12f, 0.16f, p),
+                                    )
+                                    drawRect(
+                                        brush = pillBottomMeniscusBrush,
+                                        alpha = if (colors.isDark) lerp(0.02f, 0.04f, p) else lerp(0.015f, 0.03f, p),
                                     )
                                 }
                             )
@@ -1266,23 +1274,23 @@ fun LiquidGlassBottomNavBar(
                             .drawWithContent {
                                 drawContent()
                                 val p = pressProgressState.value
-                                val strokePx = (if (colors.isDark) lerp(0.50f, 0.95f, p) else lerp(0.55f, 1.0f, p)).dp.toPx()
+                                val strokePx = (if (colors.isDark) lerp(0.45f, 0.62f, p) else lerp(0.50f, 0.62f, p)).dp.toPx()
                                 val half = strokePx * 0.5f
                                 val r = (size.height * 0.5f - half).coerceAtLeast(0f)
                                 val borderBrush = if (colors.isDark) {
                                     Brush.linearGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = lerp(0.14f, 0.42f, p)),
-                                            Color.White.copy(alpha = lerp(0.04f, 0.14f, p)),
-                                            Color.White.copy(alpha = 0.03f),
-                                            Color.White.copy(alpha = lerp(0.08f, 0.28f, p)),
+                                            Color.White.copy(alpha = lerp(0.12f, 0.24f, p)),
+                                            Color.White.copy(alpha = lerp(0.03f, 0.08f, p)),
+                                            Color.White.copy(alpha = 0.02f),
+                                            Color.White.copy(alpha = lerp(0.06f, 0.16f, p)),
                                         )
                                     )
                                 } else {
                                     Brush.linearGradient(
-                                        0.00f to Color.White.copy(alpha = lerp(0.30f, 0.78f, p)),
-                                        0.45f to Color.Black.copy(alpha = lerp(0.05f, 0.14f, p)),
-                                        1.00f to Color.Black.copy(alpha = lerp(0.08f, 0.22f, p)),
+                                        0.00f to Color.White.copy(alpha = lerp(0.24f, 0.34f, p)),
+                                        0.48f to Color.Black.copy(alpha = lerp(0.04f, 0.09f, p)),
+                                        1.00f to Color.Black.copy(alpha = lerp(0.06f, 0.13f, p)),
                                         start = Offset.Zero,
                                         end = Offset.Infinite,
                                     )
