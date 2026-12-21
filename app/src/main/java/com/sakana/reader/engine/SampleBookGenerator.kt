@@ -232,7 +232,7 @@ object SampleBookGenerator {
             c1.drawText("Switch to [Auto-Crop] to see margins trimmed crisply at vector DPI.", 110f, 220f, bodyPaint)
             c1.drawText("Switch to [Reflow] to extract embedded PDF text into customizable layout.", 110f, 250f, bodyPaint)
             c1.drawText("Pinch with two fingers to test smooth zoom & pan rendering up to 3600px.", 110f, 280f, bodyPaint)
-            c1.drawText("Android 16 / HyperOS 4 / Reader Engine v2.0.1 Test Document", 110f, 330f, mutedPaint)
+            c1.drawText("Android 16 / HyperOS 4 / Reader Engine v2.0.2 Test Document", 110f, 330f, mutedPaint)
             doc.finishPage(p1)
 
             // Page 2

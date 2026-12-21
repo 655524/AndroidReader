@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -58,6 +59,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,7 +81,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -2436,31 +2437,13 @@ internal fun cachedRoundedCornerShape(radiusDp: Float): RoundedCornerShape {
     return CachedRoundedCornerShapes[idx]
 }
 
-// Pre-cached native RenderEffect blur buckets (2px quantized steps) to eliminate per-frame native shader churn.
-private val MorphBlurEffectCache = java.util.concurrent.ConcurrentHashMap<Int, androidx.compose.ui.graphics.RenderEffect>()
-
-internal fun GraphicsLayerScope.applyMorphContentBlur(blurPx: Float) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (blurPx < 0.75f) {
-            renderEffect = null
-        } else {
-            val bucket = (blurPx * 0.5f).roundToInt().coerceIn(1, 48)
-            renderEffect = MorphBlurEffectCache.getOrPut(bucket) {
-                val r = bucket * 2f
-                android.graphics.RenderEffect
-                    .createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL)
-                    .asComposeRenderEffect()
-            }
-        }
-    }
-}
-
 /**
  * Zero-recomposition 120Hz Liquid Glass Morph Card:
- * Reads animated shape & surface alpha strictly in Draw/GraphicsLayer phases via deferred lambdas,
- * keeps AGSL lens/blur parameters constant to avoid per-frame shader recompilation,
- * draws the crisp glass rim directly in `onDrawSurface` (eliminating duplicate clip saveLayers),
- * and temporarily skips the heavy offscreen 9.5dp InnerShadow pass while `isActivelyMorphing` is true.
+ * - Reads animated shape & surface alpha strictly in Draw/GraphicsLayer phases via deferred lambdas.
+ * - Keeps AGSL lens/blur `effects` strictly constant during morphing (no per-frame RenderEffect rebuilds),
+ *   temporarily downshifting to 1-tap refraction (chromaticAberration = false) and lighter blur while
+ *   `isActivelyMorphing` is true, then seamlessly restoring full chromatic dispersion + InnerShadow at rest.
+ * - Uses pre-cached Brushes and Strokes in `onDrawSurface` for zero per-frame allocations.
  */
 @Composable
 internal fun LiquidGlassDynamicMorphCard(
@@ -2480,6 +2463,7 @@ internal fun LiquidGlassDynamicMorphCard(
 ) {
     val colors = ReaderTheme.colors
     val isDark = colors.isDark
+    val density = LocalDensity.current
     val surfaceBaseColor = remember(isDark, isLightOrb) {
         if (isDark) Color(0xFF141418) else Color(0xFFFDFDFF)
     }
@@ -2511,6 +2495,15 @@ internal fun LiquidGlassDynamicMorphCard(
             )
         }
     }
+    val cachedSheenHighlightBrush = remember {
+        Brush.linearGradient(
+            0.00f to Color.White,
+            0.55f to Color.White.copy(alpha = 0.32f),
+            1.00f to Color.Transparent,
+            start = Offset.Zero,
+            end = Offset.Infinite,
+        )
+    }
     val rimBrush = remember(isDark, isLightOrb) {
         if (isDark) {
             Brush.linearGradient(
@@ -2540,6 +2533,9 @@ internal fun LiquidGlassDynamicMorphCard(
         }
     }
     val borderWidthDp = if (isLightOrb || !isDark) 0.85.dp else 0.55.dp
+    val rimStrokePx = with(density) { borderWidthDp.toPx() }
+    val rimStroke = remember(rimStrokePx) { Stroke(width = rimStrokePx) }
+    val activeBlurDp = if (isActivelyMorphing) minOf(blurRadius, 7.5.dp) else blurRadius
 
     val glassModifier = if (backdrop != null) {
         Modifier.drawBackdrop(
@@ -2548,28 +2544,25 @@ internal fun LiquidGlassDynamicMorphCard(
                 shapeProvider()
             },
             effects = {
-                val morphT = morphSheenProgressProvider?.invoke()?.coerceIn(0f, 1f) ?: 0f
-                val stretchEnergy = morphMetaballNeckEnvelope(morphT)
-                val refractionBoost = 1f + 0.36f * stretchEnergy
                 vibrancy()
                 colorControls(
                     brightness = when {
-                        isDark -> 0.02f + 0.015f * stretchEnergy
-                        isLightOrb -> 0.015f + 0.015f * stretchEnergy
-                        else -> 0.02f + 0.015f * stretchEnergy
+                        isDark -> 0.02f
+                        isLightOrb -> 0.015f
+                        else -> 0.02f
                     },
-                    contrast = (if (isLightOrb) 1.025f else 1.03f) + 0.02f * stretchEnergy,
-                    saturation = (if (isDark) 1.12f else 1.08f) + 0.08f * stretchEnergy,
+                    contrast = if (isLightOrb) 1.025f else 1.03f,
+                    saturation = if (isDark) 1.12f else 1.08f,
                 )
-                blur(blurRadius.toPx())
+                blur(activeBlurDp.toPx())
                 lens(
-                    refractionHeight = refractionHeight.toPx() * refractionBoost,
-                    refractionAmount = refractionAmount.toPx() * refractionBoost,
+                    refractionHeight = refractionHeight.toPx(),
+                    refractionAmount = refractionAmount.toPx(),
                     depthEffect = true,
-                    chromaticAberration = true,
+                    chromaticAberration = !isActivelyMorphing,
                 )
             },
-            highlight = if (isDark) {
+            highlight = if (isDark && !isActivelyMorphing) {
                 {
                     Highlight(
                         width = 0.7.dp,
@@ -2617,31 +2610,36 @@ internal fun LiquidGlassDynamicMorphCard(
             onDrawSurface = {
                 drawRect(surfaceBaseColor.copy(alpha = surfaceAlphaProvider().coerceIn(0f, 1f)))
                 drawRect(topCausticSheen)
-                val sheenT = morphSheenProgressProvider?.invoke()?.coerceIn(0f, 1f) ?: 0f
-                val sheenEnergy = kotlin.math.sin(sheenT * kotlin.math.PI).toFloat()
-                if (sheenEnergy > 0.01f) {
-                    val sweep = lerp(-0.26f, 1.26f, sheenT)
-                    val bandAlpha = (if (isDark) 0.16f else 0.26f) * sheenEnergy
-                    val secondaryAlpha = bandAlpha * 0.45f
-                    drawRect(
-                        Brush.linearGradient(
-                            colorStops = arrayOf(
-                                (sweep - 0.30f).coerceIn(0f, 1f) to Color.Transparent,
-                                (sweep - 0.12f).coerceIn(0f, 1f) to Color.White.copy(alpha = secondaryAlpha),
-                                sweep.coerceIn(0f, 1f) to Color.White.copy(alpha = bandAlpha),
-                                (sweep + 0.24f).coerceIn(0f, 1f) to Color.Transparent,
-                            ),
-                            start = Offset(size.width, 0f),
-                            end = Offset(0f, size.height),
+                if (morphSheenProgressProvider != null) {
+                    val sheenT = morphSheenProgressProvider.invoke().coerceIn(0f, 1f)
+                    val sheenEnergy = sin(sheenT * PI).toFloat()
+                    if (sheenEnergy > 0.01f) {
+                        drawRect(
+                            brush = cachedSheenHighlightBrush,
+                            alpha = (if (isDark) 0.09f else 0.14f) * sheenEnergy,
                         )
+                    }
+                }
+                val shape = shapeProvider()
+                if (shape is CornerBasedShape) {
+                    val half = rimStrokePx * 0.5f
+                    val maxR = (min(size.width, size.height) * 0.5f - half).coerceAtLeast(0f)
+                    val cornerPx = shape.topStart.toPx(size, this).coerceAtMost(maxR)
+                    drawRoundRect(
+                        brush = rimBrush,
+                        topLeft = Offset(half, half),
+                        size = Size((size.width - rimStrokePx).coerceAtLeast(0f), (size.height - rimStrokePx).coerceAtLeast(0f)),
+                        cornerRadius = CornerRadius(cornerPx, cornerPx),
+                        style = rimStroke,
+                    )
+                } else {
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    drawOutline(
+                        outline = outline,
+                        brush = rimBrush,
+                        style = rimStroke,
                     )
                 }
-                val outline = shapeProvider().createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    brush = rimBrush,
-                    style = Stroke(width = borderWidthDp.toPx())
-                )
             }
         )
     } else {
@@ -2659,12 +2657,26 @@ internal fun LiquidGlassDynamicMorphCard(
             .drawBehind {
                 drawRect(fallbackBg)
                 drawRect(topCausticSheen)
-                val outline = shapeProvider().createOutline(size, layoutDirection, this)
-                drawOutline(
-                    outline = outline,
-                    brush = rimBrush,
-                    style = Stroke(width = borderWidthDp.toPx())
-                )
+                val shape = shapeProvider()
+                if (shape is CornerBasedShape) {
+                    val half = rimStrokePx * 0.5f
+                    val maxR = (min(size.width, size.height) * 0.5f - half).coerceAtLeast(0f)
+                    val cornerPx = shape.topStart.toPx(size, this).coerceAtMost(maxR)
+                    drawRoundRect(
+                        brush = rimBrush,
+                        topLeft = Offset(half, half),
+                        size = Size((size.width - rimStrokePx).coerceAtLeast(0f), (size.height - rimStrokePx).coerceAtLeast(0f)),
+                        cornerRadius = CornerRadius(cornerPx, cornerPx),
+                        style = rimStroke,
+                    )
+                } else {
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    drawOutline(
+                        outline = outline,
+                        brush = rimBrush,
+                        style = rimStroke,
+                    )
+                }
             }
     }
 
@@ -2689,13 +2701,6 @@ internal fun morphWidthProgress(t: Float, isExpanding: Boolean): Float {
     if (!isExpanding || t >= 1f) return t
     val c = t.coerceIn(0f, 1f)
     return lerp(c * c, c, 0.72f)
-}
-
-internal fun morphMetaballNeckEnvelope(c: Float): Float {
-    if (c <= 0.005f || c >= 0.76f) return 0f
-    val u = (c / 0.76f).coerceIn(0f, 1f)
-    val shaped = (u * (1.22f - 0.22f * u)).coerceIn(0f, 1f)
-    return sin(shaped * PI).toFloat().coerceIn(0f, 1f)
 }
 
 /**
@@ -2773,14 +2778,19 @@ fun LiquidGlassAnchoredMorphPopover(
     LaunchedEffect(visible) {
         if (visible) {
             val cur = progressAnim.value
-            if (cur <= 0.05f || (anchorBounds != null && anchorBounds != lastOpenedAnchor && cur < 0.85f)) {
+            val isFreshOpen = cur <= 0.05f || (anchorBounds != null && anchorBounds != lastOpenedAnchor && cur < 0.85f)
+            if (isFreshOpen) {
                 progressAnim.snapTo(0f)
             }
             lastOpenedAnchor = anchorBounds
             isMorphAnimating = true
             try {
+                if (isFreshOpen) {
+                    // Let the first mounted frame finish cold composition/layout before advancing spring clock
+                    withFrameNanos { }
+                }
                 val expandSpec = if (triggerStyle == MorphTriggerStyle.RowCard) {
-                    spring(dampingRatio = 0.72f, stiffness = 235f, visibilityThreshold = 0.001f)
+                    spring(dampingRatio = 0.74f, stiffness = 245f, visibilityThreshold = 0.001f)
                 } else {
                     spring(dampingRatio = 0.78f, stiffness = 340f, visibilityThreshold = 0.001f)
                 }
@@ -2844,7 +2854,7 @@ fun LiquidGlassAnchoredMorphPopover(
         val rawTargetWPx = min(with(density) { expandedWidth.toPx() }, rootWPx - edgePadPx * 2f).coerceAtLeast(120f)
         val rawTargetHPx = min(with(density) { expandedHeight.toPx() }, (rootHPx - topSafePx - bottomSafePx).coerceAtLeast(140f))
 
-        // Smooth 120fps in-place container morphing when expandedWidth/expandedHeight changes (e.g. submenu accordion)
+        // Smooth 120fps in-place container morphing when expandedWidth/expandedHeight changes (read strictly in layout/draw)
         val animatedTargetWPxState = animateFloatAsState(
             targetValue = rawTargetWPx,
             animationSpec = spring(dampingRatio = 0.72f, stiffness = 220f, visibilityThreshold = 0.5f),
@@ -2855,8 +2865,8 @@ fun LiquidGlassAnchoredMorphPopover(
             animationSpec = spring(dampingRatio = 0.72f, stiffness = 220f, visibilityThreshold = 0.5f),
             label = "popover_dynamic_h"
         )
-        val targetWPx = animatedTargetWPxState.value
-        val targetHPx = animatedTargetHPxState.value
+        val targetWPx = rawTargetWPx
+        val targetHPx = rawTargetHPx
 
         val fallbackSizePx = with(density) { 36.dp.toPx() }
         val anchor = latchedAnchor?.let { raw ->
@@ -2983,13 +2993,50 @@ fun LiquidGlassAnchoredMorphPopover(
         }
         val startL = (anchorCx - startW * 0.5f).coerceIn(edgePadPx, (rootWPx - edgePadPx - startW).coerceAtLeast(edgePadPx))
         val startT = (anchorCy - startH * 0.5f).coerceIn(topSafePx, (rootHPx - bottomSafePx - startH).coerceAtLeast(topSafePx))
-        val maxContentBlurPx = with(density) {
-            (if (effectiveStyle == MorphTriggerStyle.BareIcon) 12.dp else 11.dp).toPx()
+        val startContentScale = if (effectiveStyle == MorphTriggerStyle.BareIcon) 0.76f else 0.80f
+        val rowCardDriftYPx = with(density) { (-12.dp).toPx() }
+        val openNudgePx = with(density) { 10.dp.toPx() }
+
+        fun resolveTargetLeft(curTargetW: Float): Float = when {
+            preferHorizontalCenter -> {
+                ((rootWPx - curTargetW) * 0.5f).coerceIn(edgePadPx, (rootWPx - curTargetW - edgePadPx).coerceAtLeast(edgePadPx))
+            }
+            triggerStyle == MorphTriggerStyle.RowCard -> {
+                (anchorCx - curTargetW * 0.5f).coerceIn(edgePadPx, (rootWPx - curTargetW - edgePadPx).coerceAtLeast(edgePadPx))
+            }
+            else -> {
+                val rawLeft = aL + aW + openNudgePx - curTargetW
+                rawLeft.coerceIn(edgePadPx, (rootWPx - curTargetW - edgePadPx).coerceAtLeast(edgePadPx))
+            }
         }
-        val exitContentBlurPx = with(density) {
-            (if (effectiveStyle == MorphTriggerStyle.BareIcon) 13.dp else 12.dp).toPx()
+
+        fun resolveTargetTop(curTargetH: Float): Float {
+            val curUsableH = (rootHPx - topSafePx - bottomSafePx).coerceAtLeast(curTargetH)
+            val curMaxTop = (rootHPx - bottomSafePx - curTargetH).coerceAtLeast(topSafePx)
+            val curCenteredTop = (topSafePx + (curUsableH - curTargetH) * 0.5f).coerceIn(topSafePx, curMaxTop)
+            return when {
+                preferVerticalCenter -> curCenteredTop
+                preferHorizontalCenter && (aT - topSafePx) > nearTopEdgePx -> {
+                    val minCoveringTop = (anchorCy - curTargetH * 0.86f).coerceIn(topSafePx, curMaxTop)
+                    val maxCoveringTop = (anchorCy - curTargetH * 0.14f).coerceIn(topSafePx, curMaxTop)
+                    if (minCoveringTop <= maxCoveringTop) {
+                        curCenteredTop.coerceIn(minCoveringTop, maxCoveringTop)
+                    } else {
+                        curCenteredTop
+                    }
+                }
+                else -> {
+                    val spaceBelow = (rootHPx - bottomSafePx) - aT
+                    val spaceAbove = (aT + aH) - topSafePx
+                    val openDownward = spaceBelow >= curTargetH || spaceBelow >= spaceAbove
+                    if (openDownward) {
+                        (aT - openNudgePx).coerceIn(topSafePx, curMaxTop)
+                    } else {
+                        (aT + aH + openNudgePx - curTargetH).coerceIn(topSafePx, curMaxTop)
+                    }
+                }
+            }
         }
-        val startContentScale = if (effectiveStyle == MorphTriggerStyle.BareIcon) 0.72f else 0.76f
 
         // Zero-recomposition 120Hz clean iOS 26 Liquid Glass Popover container
         LiquidGlassDynamicMorphCard(
@@ -2999,8 +3046,10 @@ fun LiquidGlassAnchoredMorphPopover(
                 val isExp = latestVisible.value
                 val tx = morphWidthProgress(t, isExp)
                 val ty = morphHeightProgress(t, isExp)
-                val curWDp = lerp(startW, targetWPx, tx).coerceAtLeast(startW) * invDensity
-                val curHDp = lerp(startH, targetHPx, ty).coerceAtLeast(startH) * invDensity
+                val curTargetW = animatedTargetWPxState.value
+                val curTargetH = animatedTargetHPxState.value
+                val curWDp = lerp(startW, curTargetW, tx).coerceAtLeast(startW) * invDensity
+                val curHDp = lerp(startH, curTargetH, ty).coerceAtLeast(startH) * invDensity
                 val capsuleR = when (effectiveStyle) {
                     MorphTriggerStyle.RowCard -> min(min(curWDp, curHDp) * 0.5f, 14f)
                     else -> min(curWDp, curHDp) * 0.5f
@@ -3070,17 +3119,21 @@ fun LiquidGlassAnchoredMorphPopover(
                     val isExp = latestVisible.value
                     val tx = morphWidthProgress(t, isExp)
                     val ty = morphHeightProgress(t, isExp)
-                    val wB = lerp(startW, targetWPx, tx).coerceAtLeast(startW)
-                    val hB = lerp(startH, targetHPx, ty).coerceAtLeast(startH)
+                    val curTargetW = animatedTargetWPxState.value
+                    val curTargetH = animatedTargetHPxState.value
+                    val curTargetLeft = resolveTargetLeft(curTargetW)
+                    val curTargetTop = resolveTargetTop(curTargetH)
+                    val wB = lerp(startW, curTargetW, tx).coerceAtLeast(startW)
+                    val hB = lerp(startH, curTargetH, ty).coerceAtLeast(startH)
                     val bLeft = if (pivotX >= 0.5f) {
-                        lerp(startL + startW, targetLeft + targetWPx, tx) - wB
+                        lerp(startL + startW, curTargetLeft + curTargetW, tx) - wB
                     } else {
-                        lerp(startL, targetLeft, tx)
+                        lerp(startL, curTargetLeft, tx)
                     }
                     val bTop = if (pivotY >= 0.5f) {
-                        lerp(startT + startH, targetTop + targetHPx, ty) - hB
+                        lerp(startT + startH, curTargetTop + curTargetH, ty) - hB
                     } else {
-                        lerp(startT, targetTop, ty)
+                        lerp(startT, curTargetTop, ty)
                     }
                     val uWPx = wB.roundToInt().coerceAtLeast(1)
                     val uHPx = hB.roundToInt().coerceAtLeast(1)
@@ -3096,7 +3149,7 @@ fun LiquidGlassAnchoredMorphPopover(
                     onClick = {}
                 )
         ) {
-            // Content laid out at current target size with authentic iOS 26 Gaussian focus reveal
+            // Content laid out at target size with pure GPU 120fps scale + fade reveal (zero per-frame content blur!)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -3109,7 +3162,7 @@ fun LiquidGlassAnchoredMorphPopover(
                         val isExp = latestVisible.value
                         val collapseProgress = ((1f - clampedT) / 0.38f).coerceIn(0f, 1f)
                         alpha = if (isExp) {
-                            val p = ((clampedT - 0.08f) / 0.44f).coerceIn(0f, 1f)
+                            val p = ((clampedT - 0.06f) / 0.36f).coerceIn(0f, 1f)
                             p * (2f - p)
                         } else {
                             val rem = 1f - collapseProgress
@@ -3119,8 +3172,8 @@ fun LiquidGlassAnchoredMorphPopover(
                         val overshoot = if (isExp && rawT > 1f) (rawT - 1f) * 0.22f else 0f
                         if (effectiveStyle == MorphTriggerStyle.RowCard) {
                             scaleX = (if (isExp) lerp(0.92f, 1f, clampedT) else lerp(0.94f, 1f, clampedT)) + overshoot * 0.5f
-                            scaleY = (if (isExp) lerp(0.82f, 1f, clampedT) else lerp(0.86f, 1f, clampedT)) + overshoot
-                            translationY = with(density) { (-14.dp).toPx() } * (1f - clampedT)
+                            scaleY = (if (isExp) lerp(0.84f, 1f, clampedT) else lerp(0.88f, 1f, clampedT)) + overshoot
+                            translationY = rowCardDriftYPx * (1f - clampedT)
                         } else {
                             val uniformScale = if (isExp) {
                                 lerp(startContentScale, 1f, clampedT) + overshoot
@@ -3130,13 +3183,6 @@ fun LiquidGlassAnchoredMorphPopover(
                             scaleX = uniformScale
                             scaleY = uniformScale
                         }
-                        val blur = if (isExp) {
-                            val bp = ((clampedT - 0.08f) / 0.64f).coerceIn(0f, 1f)
-                            lerp(maxContentBlurPx, 0f, bp * (2f - bp))
-                        } else {
-                            lerp(0f, exitContentBlurPx, (collapseProgress * 1.45f).coerceIn(0f, 1f))
-                        }
-                        applyMorphContentBlur(blur)
                     },
                 content = content
             )

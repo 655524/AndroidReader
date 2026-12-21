@@ -99,7 +99,6 @@ import com.sakana.reader.ui.components.MorphTriggerStyle
 import com.sakana.reader.ui.components.LiquidGlassDynamicMorphCard
 import com.sakana.reader.ui.components.LiquidGlassMorphCard
 import com.sakana.reader.ui.components.cachedRoundedCornerShape
-import com.sakana.reader.ui.components.applyMorphContentBlur
 import com.sakana.reader.ui.components.blockChildPointerEvents
 import com.sakana.reader.ui.components.morphHeightProgress
 import com.sakana.reader.ui.components.morphWidthProgress
@@ -109,6 +108,7 @@ import com.sakana.reader.ui.components.rememberApplePressScaleState
 import com.sakana.reader.ui.components.toAnchorBoundsPx
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -514,6 +514,9 @@ fun ReaderMorphGlassControl(
                 val isExpanding = targetVisualStage > fromStage
                 isMorphAnimating = true
                 try {
+                    if (isExpanding) {
+                        withFrameNanos { }
+                    }
                     progressAnim.animateTo(
                         targetValue = 1f,
                         animationSpec = spring(
@@ -540,8 +543,6 @@ fun ReaderMorphGlassControl(
         val endR = stageRadius(toStage)
         val endPadVal = stageEndPad(toStage)
         val endBotVal = stageBottomPad(toStage)
-        val maxContentBlurPx = with(density) { 5.dp.toPx() }
-        val exitBlurPx = with(density) { 5.5.dp.toPx() }
         val driftYPx = with(density) { 10.dp.toPx() }
         val driftXPx = with(density) { 4.dp.toPx() }
 
@@ -708,15 +709,6 @@ fun ReaderMorphGlassControl(
                             }
                             translationX = driftFactor * driftXPx
                             translationY = driftFactor * driftYPx
-                            val blur = when {
-                                fromStage == 1 && toStage == 1 -> 0f
-                                toStage == 1 -> {
-                                    val bp = ((revealT - 0.08f) / 0.60f).coerceIn(0f, 1f)
-                                    lerp(maxContentBlurPx, 0f, bp * (2f - bp))
-                                }
-                                else -> lerp(0f, exitBlurPx, (collapseProgress * 1.65f).coerceIn(0f, 1f))
-                            }
-                            applyMorphContentBlur(blur)
                         }
                 ) {
                         ReaderQuickActionPopoverContent(
@@ -785,15 +777,6 @@ fun ReaderMorphGlassControl(
                             }
                             translationX = driftFactor * driftXPx
                             translationY = driftFactor * driftYPx
-                            val blur = when {
-                                fromStage == 2 && toStage == 2 -> 0f
-                                toStage == 2 -> {
-                                    val bp = ((clampedT - 0.08f) / 0.60f).coerceIn(0f, 1f)
-                                    lerp(maxContentBlurPx, 0f, bp * (2f - bp))
-                                }
-                                else -> lerp(0f, exitBlurPx, (collapseProgress * 1.65f).coerceIn(0f, 1f))
-                            }
-                            applyMorphContentBlur(blur)
                         }
                 ) {
                         AnimatedContent(
