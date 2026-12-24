@@ -627,7 +627,7 @@ fun PdfReaderScreen(
                                         .align(Alignment.Center)
                                         .padding(horizontal = 32.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
                                 ) {
                                     Text(
                                         "当前 PDF 未检测到可提取文字层",
@@ -647,7 +647,7 @@ fun PdfReaderScreen(
                                             .clip(CircleShape)
                                             .background(colors.accentBlue)
                                             .clickable { viewMode = PdfViewMode.AUTO_CROP }
-                                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                                            .padding(horizontal = 20.dp, vertical = 8.dp)
                                     ) {
                                         Text("切换回切白边", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                     }
@@ -983,7 +983,7 @@ fun PdfReaderScreen(
                                     Text(
                                         text = "轻点屏幕呼出菜单返回或切换其他页面",
                                         color = colors.labelSecondary,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                     )
                                 }
                             }
@@ -1251,7 +1251,7 @@ fun PdfReaderScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -1428,7 +1428,7 @@ fun PdfReaderScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 16.dp, vertical = 16.dp)
                 ) {
                     AnimatedContent(
                         targetState = markupMode,
@@ -1458,8 +1458,8 @@ fun PdfReaderScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     val pdfModes = listOf(
                                         PdfToolMode.VIEW to "浏览",
@@ -1486,7 +1486,7 @@ fun PdfReaderScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             if (toolMode == PdfToolMode.PEN) {
@@ -1592,7 +1592,7 @@ fun PdfReaderScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     // Draggable Display Mode Switcher: 切白边 / 整页 / 连续滚动
@@ -1738,7 +1738,7 @@ fun PdfReaderScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 18.dp, vertical = 18.dp),
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -1788,7 +1788,7 @@ fun PdfReaderScreen(
                                             }
                                         }
                                     ),
-                                    textStyle = TextStyle(color = colors.labelPrimary, fontSize = 12.5.sp, textAlign = TextAlign.Center),
+                                    textStyle = TextStyle(color = colors.labelPrimary, fontSize = 13.sp, textAlign = TextAlign.Center),
                                     cursorBrush = SolidColor(colors.accentBlue),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -1808,7 +1808,7 @@ fun PdfReaderScreen(
                                             onShowMessage("请输入 1 ~ $totalPages 之间的页码")
                                         }
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
                             ) {
                                 Text("跳转", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -1824,8 +1824,8 @@ fun PdfReaderScreen(
                     LazyVerticalGrid(
                         state = gridState,
                         columns = GridCells.Fixed(3),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         items(count = totalPages, key = { it }) { pageIdx ->
@@ -1942,7 +1942,7 @@ fun PdfReaderScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
@@ -2288,7 +2288,7 @@ private fun PdfThumbnailGridTile(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 5.dp)
+                .padding(bottom = 4.dp)
                 .clip(CircleShape)
                 .background(if (isCurrent) colors.accentBlue else Color.Black.copy(alpha = 0.58f))
                 .padding(horizontal = 8.dp, vertical = 2.dp)
@@ -2296,7 +2296,7 @@ private fun PdfThumbnailGridTile(
             Text(
                 text = "${pageIndex + 1}",
                 color = Color.White,
-                fontSize = 10.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }

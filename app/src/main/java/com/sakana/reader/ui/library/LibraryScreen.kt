@@ -556,7 +556,7 @@ fun LibraryScreen(
                                     .clip(CircleShape)
                                     .background(colors.accentBlue)
                                     .clickable(onClick = onImportBooks)
-                                    .padding(horizontal = 22.dp, vertical = 11.dp)
+                                    .padding(horizontal = 24.dp, vertical = 12.dp)
                             ) {
                                 Text("导入本地图书", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -829,7 +829,7 @@ fun LibraryScreen(
                             top = if (hasFilterBar) 8.dp else statusBarTop + 74.dp,
                             bottom = 128.dp
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
                         items(
@@ -908,7 +908,7 @@ fun LibraryScreen(
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .padding(top = statusBarTop)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
                 .height(44.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -960,7 +960,7 @@ fun LibraryScreen(
             }
 
             if (selectionMode) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (selectedBookIds.isNotEmpty()) {
                         TextButton(
                             onClick = {
@@ -1156,7 +1156,7 @@ private fun LibraryListRow(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(colors.accentBlueSoftBg)
-                            .padding(horizontal = 9.dp, vertical = 2.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = "新增",
@@ -1389,7 +1389,7 @@ private fun LibraryGridItem(
             fontWeight = FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            lineHeight = 16.5.sp,
+            lineHeight = 17.sp,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(modifier = Modifier.height(2.dp))
@@ -1410,8 +1410,8 @@ private fun LibraryGridItem(
                 Text(
                     text = if (book.isNew && book.progressPercent == 0) "新增" else "${book.progressPercent}%",
                     color = if (book.isNew && book.progressPercent == 0) colors.accentBlue else colors.labelTertiary,
-                    fontSize = 10.5.sp,
-                    lineHeight = 13.5.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
                 )
             }
             if (!selectionMode) {
@@ -1505,9 +1505,9 @@ private fun SeriesGridItem(
                     .padding(6.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.72f))
-                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
-                Text("${books.size} 册", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text("${books.size} 册", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Spacer(modifier = Modifier.height(7.dp))
@@ -1756,8 +1756,8 @@ private fun BookshelfTierRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 26.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 26.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.Bottom
                 ) {
                     for (slot in 0 until 3) {
@@ -1825,8 +1825,8 @@ private fun BookshelfTierRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 22.dp, end = 22.dp, top = 1.dp, bottom = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(start = 24.dp, end = 24.dp, top = 1.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.Top
             ) {
                 for (slot in 0 until 3) {
@@ -1846,7 +1846,7 @@ private fun BookshelfTierRow(
                                         text = book.title,
                                         color = colors.labelPrimary.copy(alpha = 0.92f),
                                         fontSize = 12.sp,
-                                        lineHeight = 15.5.sp,
+                                        lineHeight = 16.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -1860,8 +1860,8 @@ private fun BookshelfTierRow(
                                         Text(
                                             text = book.author.ifBlank { "未知作者" },
                                             color = colors.labelSecondary.copy(alpha = 0.85f),
-                                            fontSize = 10.5.sp,
-                                            lineHeight = 13.5.sp,
+                                            fontSize = 11.sp,
+                                            lineHeight = 14.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
@@ -1918,7 +1918,7 @@ private fun BookshelfTierRow(
                                         text = entry.seriesName,
                                         color = colors.labelPrimary.copy(alpha = 0.92f),
                                         fontSize = 12.sp,
-                                        lineHeight = 15.5.sp,
+                                        lineHeight = 16.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -1927,8 +1927,8 @@ private fun BookshelfTierRow(
                                     Text(
                                         text = if (firstAuthor != null) "$firstAuthor · ${entry.books.size}册" else "丛书 · ${entry.books.size}册",
                                         color = colors.labelSecondary.copy(alpha = 0.85f),
-                                        fontSize = 10.5.sp,
-                                        lineHeight = 13.5.sp,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.fillMaxWidth(),
@@ -2014,7 +2014,7 @@ private fun BookshelfStandingBookItem(
                 book = book,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(end = 2.5.dp),
+                    .padding(end = 2.4.dp),
                 cornerRadius = 4.dp,
                 showFinishedBadge = true,
                 transitionPriority = 2,
@@ -2024,7 +2024,7 @@ private fun BookshelfStandingBookItem(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(end = 2.5.dp)
+                    .padding(end = 2.4.dp)
                     .clip(RoundedCornerShape(4.dp))
             ) {
                 val spineW = 6.dp.toPx()
@@ -2052,23 +2052,23 @@ private fun BookshelfStandingBookItem(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = 7.dp, top = 5.dp)
+                        .padding(start = 8.dp, top = 4.dp)
                         .clip(CircleShape)
                         .background(colors.accentBlue.copy(alpha = 0.92f))
-                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                        .padding(horizontal = 6.dp, vertical = 1.4.dp)
                 ) {
-                    Text("新增", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    Text("新增", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             } else if (book.progressPercent > 0 && !book.isFinished) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = 7.dp, top = 5.dp)
+                        .padding(start = 8.dp, top = 4.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.56f))
-                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                        .padding(horizontal = 6.dp, vertical = 1.4.dp)
                 ) {
-                    Text("${book.progressPercent}%", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+                    Text("${book.progressPercent}%", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
             }
 
@@ -2153,12 +2153,12 @@ private fun BookshelfStandingSeriesItem(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(5.dp)
+                    .padding(4.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.72f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                Text("${books.size} 册", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                Text("${books.size} 册", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -2202,13 +2202,13 @@ private fun LibraryLiquidGlassMenuContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "显示方式",
                     color = colors.labelSecondary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 4.dp)
                 )
@@ -2229,13 +2229,13 @@ private fun LibraryLiquidGlassMenuContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "排序方式",
                     color = colors.labelSecondary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(start = 4.dp)
                 )
@@ -2288,7 +2288,7 @@ private fun GlassMenuRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(modifier = Modifier.width(24.dp), contentAlignment = Alignment.Center) {
@@ -2378,7 +2378,7 @@ fun CollectionsAndFilterSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 18.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2478,10 +2478,10 @@ fun CollectionsAndFilterSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("新建自定义合集", color = colors.labelPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = name,
@@ -2493,7 +2493,7 @@ fun CollectionsAndFilterSheet(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -2502,7 +2502,7 @@ fun CollectionsAndFilterSheet(
                         .background(glassChipBg)
                         .border(0.7.dp, glassChipBorder, CircleShape)
                         .clickable { showNewColDialog = false }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -2516,7 +2516,7 @@ fun CollectionsAndFilterSheet(
                             onCreateCollection(name.trim())
                             showNewColDialog = false
                         }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("创建", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -2545,7 +2545,7 @@ private fun CollectionRowItem(
                 else Color.Transparent
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(

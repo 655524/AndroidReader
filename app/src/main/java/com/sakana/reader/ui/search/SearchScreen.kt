@@ -252,7 +252,7 @@ fun SearchScreen(
                             .clip(CircleShape)
                             .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.20f else 0.12f))
                             .clickable { onOpenBookSourceManager(globeAnchorBounds) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
                 LiquidGlassCircleButton(
@@ -304,7 +304,7 @@ fun SearchScreen(
                 .clip(CircleShape)
                 .background(colors.cardSurface)
                 .border(0.6.dp, colors.divider, CircleShape)
-                .padding(start = 14.dp, end = 6.dp),
+                .padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -383,10 +383,10 @@ fun SearchScreen(
                         .clickable(enabled = query.isNotBlank() && enabledTextSources.isNotEmpty()) {
                             triggerOnlineSearch(query)
                         }
-                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("搜书", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text("搜书", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 Spacer(modifier = Modifier.width(6.dp))
@@ -470,7 +470,7 @@ fun SearchScreen(
                                                 registry?.pinClickOrigin(book.id, coverBounds)
                                                 onOpenBook(book)
                                             }
-                                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                                            .padding(horizontal = 20.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         BookCoverView(
@@ -536,7 +536,7 @@ fun SearchScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -554,7 +554,7 @@ fun SearchScreen(
                                 Text(
                                     text = "正在搜书 $searchedSourcesDone/$searchedSourcesTotal 源 · 已找到 ${onlineResults.size} 本",
                                     color = colors.labelSecondary,
-                                    fontSize = 12.5.sp,
+                                    fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -562,7 +562,7 @@ fun SearchScreen(
                                 Text(
                                     text = "共找到 ${onlineResults.size} 条结果 · 轻点书籍可缓存打包为 EPUB",
                                     color = colors.labelSecondary,
-                                    fontSize = 12.5.sp,
+                                    fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -577,7 +577,7 @@ fun SearchScreen(
                                         onlineSearchJob?.cancel()
                                         isSearchingOnline = false
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -593,13 +593,13 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 28.dp)
+                                .padding(horizontal = 24.dp)
                                 .padding(bottom = 110.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CloudDownload,
@@ -625,12 +625,12 @@ fun SearchScreen(
                                         .clip(CircleShape)
                                         .background(colors.accentBlue)
                                         .clickable { onOpenBookSourceManager(globeAnchorBounds) }
-                                        .padding(horizontal = 22.dp, vertical = 10.dp)
+                                        .padding(horizontal = 24.dp, vertical = 8.dp)
                                 ) {
                                     Text(
                                         text = if (bookSources.isEmpty()) "导入网络书源" else "管理书源开关",
                                         color = Color.White,
-                                        fontSize = 14.5.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -642,7 +642,7 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 28.dp)
+                                .padding(horizontal = 24.dp)
                                 .padding(bottom = 110.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -659,7 +659,7 @@ fun SearchScreen(
                                 Text(
                                     text = "已就绪 ${enabledTextSources.size} 条网络书源",
                                     color = colors.labelPrimary,
-                                    fontSize = 16.5.sp,
+                                    fontSize = 17.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
@@ -676,7 +676,7 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 28.dp)
+                                .padding(horizontal = 24.dp)
                                 .padding(bottom = 110.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -687,13 +687,13 @@ fun SearchScreen(
                                 Text(
                                     text = "未在当前书源中搜到「$lastOnlineQuery」",
                                     color = colors.labelPrimary,
-                                    fontSize = 15.5.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = "可尝试简化关键词，或在书源管理中导入更多纯静态规则书源",
                                     color = colors.labelSecondary,
-                                    fontSize = 12.5.sp,
+                                    fontSize = 13.sp,
                                 )
                             }
                         }
@@ -711,7 +711,7 @@ fun SearchScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { onSelectOnlineBook(hit, arrowCoords.toAnchorBoundsPx()) }
-                                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                                            .padding(horizontal = 20.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         OnlineCoverThumbnail(
@@ -741,7 +741,7 @@ fun SearchScreen(
                                                 Text(
                                                     text = hit.author,
                                                     color = colors.labelSecondary,
-                                                    fontSize = 12.5.sp,
+                                                    fontSize = 13.sp,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f, fill = false)
@@ -749,7 +749,7 @@ fun SearchScreen(
                                                 Text(
                                                     text = hit.sourceName,
                                                     color = colors.accentBlue,
-                                                    fontSize = 10.5.sp,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Medium,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,

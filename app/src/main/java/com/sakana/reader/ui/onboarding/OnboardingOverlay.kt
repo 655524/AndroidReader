@@ -150,7 +150,7 @@ fun OnboardingOverlay(
     val onboardingCardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
             modifier = cardModifier
-                .padding(horizontal = 22.dp, vertical = 20.dp),
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -166,17 +166,17 @@ fun OnboardingOverlay(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
                 Text(
                     text = "跳过",
                     color = colors.labelSecondary,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable(onClick = onFinish)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
 
@@ -221,8 +221,8 @@ fun OnboardingOverlay(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.padding(horizontal = 18.dp)
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -238,14 +238,14 @@ fun OnboardingOverlay(
                         Text(
                             text = "《静读之道》教程书已内置",
                             color = colors.labelPrimary,
-                            fontSize = 15.5.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "直接在真实阅读器中边操作边熟悉核心功能",
                             color = colors.labelSecondary,
                             fontSize = 12.sp,
-                            lineHeight = 16.5.sp
+                            lineHeight = 17.sp
                         )
                     }
                 }
@@ -269,9 +269,9 @@ fun OnboardingOverlay(
                                 if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
                                 RoundedCornerShape(13.dp)
                             )
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box(
                             modifier = Modifier
@@ -291,13 +291,13 @@ fun OnboardingOverlay(
                             Text(
                                 text = mission.shortTitle,
                                 color = colors.labelPrimary,
-                                fontSize = 13.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
                                 text = mission.instruction,
                                 color = colors.labelSecondary,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 maxLines = 1
                             )
                         }
@@ -314,7 +314,7 @@ fun OnboardingOverlay(
                     .clip(CircleShape)
                     .background(colors.accentBlue)
                     .clickable(onClick = onStartInteractiveTutorial)
-                    .padding(vertical = 13.dp),
+                    .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -339,9 +339,9 @@ fun OnboardingOverlay(
             Text(
                 text = "随时可在「偏好与外观 → 查看新手引导」中重放",
                 color = colors.labelTertiary,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 10.dp)
+                modifier = Modifier.padding(top = 8.dp)
             )
         }
     }
@@ -554,7 +554,7 @@ fun ReaderInteractiveTutorialOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 15.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Top status row: badge + skip/close
@@ -576,7 +576,7 @@ fun ReaderInteractiveTutorialOverlay(
                             Text(
                                 text = if (isFinished) "实操教程已完成" else "上手实操 · ${stepIndex + 1} / ${TutorialMissions.size}",
                                 color = colors.labelSecondary,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -656,7 +656,7 @@ fun ReaderInteractiveTutorialOverlay(
                                         Text(
                                             text = "书库与搜索页还支持网络书源打包和全屏 PDF 批注",
                                             color = colors.labelSecondary,
-                                            fontSize = 11.5.sp
+                                            fontSize = 12.sp
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
@@ -665,13 +665,13 @@ fun ReaderInteractiveTutorialOverlay(
                                             .clip(CircleShape)
                                             .background(colors.accentBlue)
                                             .clickable(onClick = onFinishTutorial)
-                                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = "完成",
                                             color = Color.White,
-                                            fontSize = 12.5.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -684,7 +684,7 @@ fun ReaderInteractiveTutorialOverlay(
                                         .fillMaxWidth()
                                         .padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -703,7 +703,7 @@ fun ReaderInteractiveTutorialOverlay(
                                     Text(
                                         text = "太棒了！这一步已完成，即将进入下一步…",
                                         color = colors.labelPrimary,
-                                        fontSize = 13.5.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -714,7 +714,7 @@ fun ReaderInteractiveTutorialOverlay(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -737,7 +737,7 @@ fun ReaderInteractiveTutorialOverlay(
                                         Text(
                                             text = spec.title,
                                             color = colors.labelPrimary,
-                                            fontSize = 13.5.sp,
+                                            fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(

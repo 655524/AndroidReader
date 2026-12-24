@@ -246,7 +246,7 @@ fun StatsScreen(
             top = statusBarTop + 10.dp,
             bottom = 128.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // 1. Header Bar: "统计" + Chart/List Toggle Pill + Settings Orb
         item(key = "stats_header") {
@@ -266,7 +266,7 @@ fun StatsScreen(
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatsModeTogglePill(
                         mode = displayMode,
@@ -297,10 +297,10 @@ fun StatsScreen(
 
         // 2. 2x3 KPI Overview Grid (exact 6 cards from screenshot!)
         item(key = "stats_kpi_grid") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatsKpiCard(
                         title = "书籍数量",
@@ -340,7 +340,7 @@ fun StatsScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatsKpiCard(
                         title = "已读书籍",
@@ -380,7 +380,7 @@ fun StatsScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatsKpiCard(
                         title = "累计时间",
@@ -696,8 +696,8 @@ private fun StatsKpiCard(
             .clip(shape)
             .background(cardBg)
             .border(0.7.dp, cardBorder, shape)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = title,
@@ -708,7 +708,7 @@ private fun StatsKpiCard(
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -827,7 +827,7 @@ private fun MonthlyReadingCalendarCard(
             .clip(shape)
             .background(cardBg)
             .border(0.7.dp, cardBorder, shape)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Month Switcher Bar: <  [ 2026年12月 v ]  >
@@ -856,7 +856,7 @@ private fun MonthlyReadingCalendarCard(
                     .clip(CircleShape)
                     .background(pillBg)
                     .clickable(onClick = onToggleMonthPicker)
-                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -929,7 +929,7 @@ private fun MonthlyReadingCalendarCard(
                 Text(
                     text = dayLabel,
                     color = colors.labelSecondary,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
@@ -1017,8 +1017,8 @@ private fun MonthlyReadingCalendarCard(
                                                 leadBook.bookTitle.take(6)
                                             },
                                             color = badgeText,
-                                            fontSize = 8.5.sp,
-                                            lineHeight = 10.sp,
+                                            fontSize = 11.sp,
+                                            lineHeight = 14.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 2,
                                             overflow = TextOverflow.Clip
@@ -1037,8 +1037,8 @@ private fun MonthlyReadingCalendarCard(
                                         Text(
                                             text = formatCompactDuration(dayAgg.secondsRead),
                                             color = if (colors.isDark) Color(0xFFDCE9FF) else accentColor,
-                                            fontSize = 8.5.sp,
-                                            lineHeight = 10.sp,
+                                            fontSize = 11.sp,
+                                            lineHeight = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
                                         )
@@ -1082,7 +1082,7 @@ private fun MonthlyReadingCalendarCard(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (colors.isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.035f))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -1123,7 +1123,7 @@ private fun MonthlyReadingCalendarCard(
                                 )
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1135,7 +1135,7 @@ private fun MonthlyReadingCalendarCard(
                                 Text(
                                     text = liveBook?.title ?: rec.bookTitle,
                                     color = colors.labelPrimary,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1146,7 +1146,7 @@ private fun MonthlyReadingCalendarCard(
                                         if (rec.wordsRead > 0) append(" · ${formatWordCountShort(rec.wordsRead)}")
                                     },
                                     color = colors.labelSecondary,
-                                    fontSize = 11.5.sp
+                                    fontSize = 12.sp
                                 )
                             }
                             if (liveBook != null) {
@@ -1202,7 +1202,7 @@ private fun DailyDurationBarChartCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -1334,7 +1334,7 @@ private fun DailyDurationBarChartCard(
                         Text(
                             text = "平均 ${formatHumanDuration(averageSeconds)}",
                             color = accentColor,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
@@ -1354,7 +1354,7 @@ private fun DailyDurationBarChartCard(
                             Text(
                                 text = lbl,
                                 color = colors.labelSecondary,
-                                fontSize = 10.5.sp,
+                                fontSize = 11.sp,
                                 maxLines = 1
                             )
                         }
@@ -1403,7 +1403,7 @@ private fun CumulativeDurationChartCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1463,7 +1463,7 @@ private fun CumulativeWordsChartCard(
             .background(cardBg)
             .border(0.7.dp, cardBorder, shape)
             .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1472,7 +1472,7 @@ private fun CumulativeWordsChartCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -1692,7 +1692,7 @@ private fun CumulativeAreaLinePlot(
                         Text(
                             text = lbl,
                             color = colors.labelSecondary,
-                            fontSize = 10.5.sp,
+                            fontSize = 11.sp,
                             maxLines = 1
                         )
                     }
@@ -1727,7 +1727,7 @@ private fun ChartDayXAxis(
             Text(
                 text = day.toString(),
                 color = labelColor,
-                fontSize = 10.5.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -1781,7 +1781,7 @@ private fun StatsRecordsListSection(
         dailyBookReadings.groupBy { it.dateKey }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Card 1: Per-book duration ranking
         Column(
             modifier = Modifier
@@ -1802,7 +1802,7 @@ private fun StatsRecordsListSection(
                 Text(
                     text = "开始阅读图书后，这里会自动统计每本书的阅读时长与字数。",
                     color = colors.labelSecondary,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
             } else {
@@ -1837,7 +1837,7 @@ private fun StatsRecordsListSection(
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1847,7 +1847,7 @@ private fun StatsRecordsListSection(
                                 Text(
                                     text = item.title,
                                     color = colors.labelPrimary,
-                                    fontSize = 14.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1857,7 +1857,7 @@ private fun StatsRecordsListSection(
                                 Text(
                                     text = formatHumanDuration(item.totalSeconds),
                                     color = accentColor,
-                                    fontSize = 12.5.sp,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -1883,13 +1883,13 @@ private fun StatsRecordsListSection(
                                 Text(
                                     text = if (item.totalWords > 0) "累计阅读 ${formatWordCountShort(item.totalWords)}" else "按阅读时长记录",
                                     color = colors.labelSecondary,
-                                    fontSize = 11.5.sp
+                                    fontSize = 12.sp
                                 )
                                 item.liveBook?.let { b ->
                                     Text(
                                         text = if (b.isFinished) "已读完" else "${b.progressPercent}%",
                                         color = colors.labelTertiary,
-                                        fontSize = 11.5.sp
+                                        fontSize = 12.sp
                                     )
                                 }
                             }
@@ -1910,7 +1910,7 @@ private fun StatsRecordsListSection(
                 .background(cardBg)
                 .border(0.7.dp, cardBorder, shape)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "近期每日记录",
@@ -1922,7 +1922,7 @@ private fun StatsRecordsListSection(
                 Text(
                     text = "暂无阅读记录。",
                     color = colors.labelSecondary,
-                    fontSize = 13.5.sp
+                    fontSize = 14.sp
                 )
             } else {
                 activeDays.forEachIndexed { idx, day ->
@@ -1945,7 +1945,7 @@ private fun StatsRecordsListSection(
                                     if (day.wordsRead > 0) append(" · ${formatWordCountShort(day.wordsRead)}")
                                 },
                                 color = colors.labelSecondary,
-                                fontSize = 12.5.sp
+                                fontSize = 13.sp
                             )
                         }
                         if (dayBooks.isNotEmpty()) {

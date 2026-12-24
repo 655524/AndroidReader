@@ -2116,7 +2116,7 @@ fun EpubReaderScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(top = 14.dp)
+                .padding(top = 16.dp)
         ) {
             if (!suppressOverlaysForCleanCapture) {
                 LiquidGlassSurface(
@@ -2131,7 +2131,7 @@ fun EpubReaderScreen(
                         color = colors.accentBlue,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
             }
@@ -2319,7 +2319,7 @@ fun EpubReaderScreen(
                         }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -2379,7 +2379,7 @@ fun EpubReaderScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 28.dp)
+                            .padding(horizontal = 16.dp, vertical = 24.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -2389,7 +2389,7 @@ fun EpubReaderScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
@@ -2422,7 +2422,7 @@ fun EpubReaderScreen(
                             Text(
                                 text = footnotePopupText.orEmpty(),
                                 color = colors.labelPrimary,
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 lineHeight = 22.sp,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2473,7 +2473,7 @@ fun EpubReaderScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
                     .height(44.dp)
             ) {
                 // Top-left circular Liquid Glass Close (×) orb matching bottom-right menu orb
@@ -2525,7 +2525,7 @@ fun EpubReaderScreen(
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                 )
                             }
                         } else {
@@ -2678,7 +2678,7 @@ fun EpubReaderScreen(
                 Text(
                     text = "$estimatedGlobalPage/${totalPagesDisplay}页",
                     color = readerFg.copy(alpha = 0.56f),
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
             }

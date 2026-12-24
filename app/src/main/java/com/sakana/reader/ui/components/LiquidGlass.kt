@@ -31,8 +31,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -42,12 +44,15 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
@@ -97,7 +102,20 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -110,6 +128,7 @@ import androidx.compose.ui.util.lerp
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.tan
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropEffectScope
@@ -171,21 +190,28 @@ fun rememberApplePressScale(
 fun LiquidGlassSurface(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(ReaderTheme.radii.xl),
     blurRadius: Dp = 6.dp,
     refractionHeight: Dp = 14.dp,
     refractionAmount: Dp = 24.dp,
     chromaticAberration: Boolean = true,
     strongTint: Boolean = false,
     crystalClear: Boolean = false,
+    clearDimmingAlpha: Float = 0f,
     enableOuterShadow: Boolean = !crystalClear,
     highlightAngle: Float = 45f,
     elevation: Dp = 14.dp,
+    interactionSource: MutableInteractionSource? = null,
+    clickRole: Role? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = ReaderTheme.colors
-    val interactionSource = if (onClick != null) remember { MutableInteractionSource() } else null
+    val a11y = ReaderTheme.accessibility
+    val effectiveBackdrop = if (a11y.reduceTransparency) null else backdrop
+    val resolvedInteractionSource = interactionSource ?: if (onClick != null) remember { MutableInteractionSource() } else null
+    @Suppress("NAME_SHADOWING")
+    val interactionSource = resolvedInteractionSource
     val isPressed = if (interactionSource != null) {
         interactionSource.collectIsPressedAsState().value
     } else {
@@ -222,13 +248,15 @@ fun LiquidGlassSurface(
         Modifier.clickable(
             interactionSource = interactionSource,
             indication = null,
+            role = clickRole ?: Role.Button,
             onClick = onClick
         )
     } else {
         Modifier
     }
+    val clampedClearDimming = if (crystalClear) clearDimmingAlpha.coerceIn(0f, 0.85f) else 0f
 
-    if (backdrop != null) {
+    if (effectiveBackdrop != null) {
         val isLightCrystal = !colors.isDark && crystalClear
         val surfaceTint = remember(colors.isDark, strongTint, crystalClear) {
             if (crystalClear) {
@@ -302,7 +330,7 @@ fun LiquidGlassSurface(
 
 
         val backdropModifier = Modifier.drawBackdrop(
-            backdrop = backdrop,
+            backdrop = effectiveBackdrop,
             shape = { shape },
             effects = {
                 vibrancy()
@@ -316,12 +344,14 @@ fun LiquidGlassSurface(
                     saturation = if (colors.isDark) 1.12f else 1.08f,
                 )
                 blur(blurRadius.toPx())
-                lens(
-                    refractionHeight = refractionHeight.toPx(),
-                    refractionAmount = refractionAmount.toPx(),
-                    depthEffect = true,
-                    chromaticAberration = chromaticAberration,
-                )
+                if (shape is CornerBasedShape) {
+                    lens(
+                        refractionHeight = refractionHeight.toPx(),
+                        refractionAmount = refractionAmount.toPx(),
+                        depthEffect = true,
+                        chromaticAberration = chromaticAberration,
+                    )
+                }
             },
             highlight = if (isLightCrystal) {
                 // Avoid symmetric 180-deg HighlightStyle.Default washing out the bottom-right dark rim
@@ -395,6 +425,9 @@ fun LiquidGlassSurface(
             },
             onDrawSurface = {
                 drawRect(surfaceTint)
+                if (clampedClearDimming > 0.001f) {
+                    drawRect(Color.Black.copy(alpha = clampedClearDimming))
+                }
                 drawRect(topCausticSheen)
                 val glow = pressGlowState?.value ?: 0f
                 if (glow > 0.005f) {
@@ -410,6 +443,7 @@ fun LiquidGlassSurface(
                 .clip(shape)
                 .border(
                     width = when {
+                        a11y.highContrast -> 1.2.dp
                         isLightCrystal -> 0.85.dp
                         !colors.isDark -> 0.8.dp
                         else -> 0.6.dp
@@ -496,8 +530,19 @@ fun LiquidGlassSurface(
                     }
                 )
                 .clip(shape)
-                .background(tintColor)
-                .background(innerSheen)
+                .background(
+                    when {
+                        a11y.reduceTransparency && colors.isDark -> Color(0xF21C1C20)
+                        a11y.reduceTransparency -> Color(0xF5F5F7FF)
+                        else -> tintColor
+                    }
+                )
+                .then(
+                    if (clampedClearDimming > 0.001f) Modifier.background(Color.Black.copy(alpha = clampedClearDimming)) else Modifier
+                )
+                .then(
+                    if (!a11y.reduceTransparency) Modifier.background(innerSheen) else Modifier
+                )
                 .then(
                     if (pressGlowState != null) {
                         Modifier.drawBehind {
@@ -510,7 +555,15 @@ fun LiquidGlassSurface(
                         Modifier
                     }
                 )
-                .border(width = if (colors.isDark) 0.6.dp else 0.85.dp, brush = borderBrush, shape = shape)
+                .border(
+                    width = when {
+                        a11y.highContrast -> 1.2.dp
+                        colors.isDark -> 0.6.dp
+                        else -> 0.85.dp
+                    },
+                    brush = borderBrush,
+                    shape = shape
+                )
                 .then(clickModifier),
             content = content
         )
@@ -527,31 +580,48 @@ fun LiquidGlassCircleButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 42.dp,
-    iconSize: Dp = 20.dp,
+    size: Dp = 44.dp,
+    iconSize: Dp = ReaderTheme.spacing.iconMd,
+    minTouchTarget: Dp = ReaderTheme.spacing.minTouchTarget,
     crystalClear: Boolean = false,
+    clearDimmingAlpha: Float = 0f,
     iconTint: Color = ReaderTheme.colors.labelPrimary,
 ) {
-    LiquidGlassSurface(
-        backdrop = backdrop,
-        shape = CircleShape,
-        blurRadius = if (crystalClear) 2.8.dp else 4.5.dp,
-        refractionHeight = if (crystalClear) 15.dp else 11.dp,
-        refractionAmount = if (crystalClear) 28.dp else 20.dp,
-        chromaticAberration = true,
-        crystalClear = crystalClear,
-        elevation = 8.dp,
-        onClick = onClick,
-        modifier = modifier.size(size)
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = minTouchTarget, minHeight = minTouchTarget)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = iconTint,
-            modifier = Modifier
-                .size(iconSize)
-                .align(Alignment.Center)
-        )
+        LiquidGlassSurface(
+            backdrop = backdrop,
+            shape = CircleShape,
+            blurRadius = if (crystalClear) 2.8.dp else 4.5.dp,
+            refractionHeight = if (crystalClear) 15.dp else 11.dp,
+            refractionAmount = if (crystalClear) 28.dp else 20.dp,
+            chromaticAberration = true,
+            crystalClear = crystalClear,
+            clearDimmingAlpha = clearDimmingAlpha,
+            elevation = 8.dp,
+            interactionSource = interactionSource,
+            onClick = null,
+            modifier = Modifier.size(size)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .align(Alignment.Center)
+            )
+        }
     }
 }
 
@@ -717,7 +787,14 @@ fun LiquidGlassBottomNavBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = ReaderTheme.colors
+    val spacing = ReaderTheme.spacing
+    val typography = ReaderTheme.typography
+    val a11y = ReaderTheme.accessibility
+    val layoutMetrics = ReaderTheme.layout
     val density = LocalDensity.current
+    val cappedLabelDensity = remember(density) {
+        Density(density = density.density, fontScale = density.fontScale.coerceAtMost(1.25f))
+    }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val latestOnSelect by rememberUpdatedState(onSelect)
@@ -815,7 +892,7 @@ fun LiquidGlassBottomNavBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = navHorizontalPad, vertical = 14.dp),
+            .padding(horizontal = navHorizontalPad, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         // Dual-layer optical architecture matching iOS 26 Liquid Glass Tab Bar:
@@ -838,9 +915,74 @@ fun LiquidGlassBottomNavBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp),
+                .widthIn(max = layoutMetrics.navBarMaxWidth)
+                .height(spacing.space800),
             contentAlignment = Alignment.Center
         ) {
+            if (a11y.reduceTransparency) {
+                val solidDockBg = if (colors.isDark) Color(0xF51C1C20) else Color(0xF8F5F5F7)
+                val solidDockBorder = if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.18f)
+                val solidActiveBg = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shadow(elevation = 10.dp, shape = CircleShape)
+                        .clip(CircleShape)
+                        .background(solidDockBg)
+                        .border(if (a11y.highContrast) 1.2.dp else 0.85.dp, solidDockBorder, CircleShape),
+                )
+                CompositionLocalProvider(LocalDensity provides cappedLabelDensity) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(spacing.space050)
+                            .selectableGroup(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items.forEachIndexed { index, item ->
+                            val isSelected = index == selectedIndex
+                            val tint = if (isSelected) colors.accentBlue else if (colors.isDark) colors.labelSecondary else colors.labelPrimary
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .then(if (isSelected) Modifier.background(solidActiveBg) else Modifier)
+                                    .semantics(mergeDescendants = true) {
+                                        role = Role.Tab
+                                        selected = isSelected
+                                        onClick(label = item.label) {
+                                            if (index != latestSelected) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                latestOnSelect(index)
+                                            }
+                                            true
+                                        }
+                                    }
+                                    .padding(horizontal = spacing.space050),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) item.selectedIcon else item.icon,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(spacing.iconLg),
+                                )
+                                Spacer(modifier = Modifier.height(spacing.space025))
+                                Text(
+                                    text = item.label,
+                                    style = if (isSelected) typography.caption2Emphasized else typography.caption2,
+                                    color = tint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                return@Box
+            }
             // Layer 1: Base floating Liquid Glass dock platform (recorded into navBarDockBackdrop)
             Box(
                 modifier = Modifier
@@ -960,85 +1102,104 @@ fun LiquidGlassBottomNavBar(
 
             // Layer 2: Resting unselected tab icons & labels (visible outside the sliding glass oval)
             val restInkColor = if (colors.isDark) colors.labelSecondary else Color(0xFF141418)
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                items.forEach { item ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.label,
-                            tint = restInkColor,
-                            modifier = Modifier.size(23.dp)
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = item.label,
-                            color = restInkColor,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            // Layer 3: Offscreen-only Accent Blue active tab icons & labels (alpha=0.001f keeps draw pass alive
-            // while rendering 0/255 on screen; layerBackdrop captures at full 1.0f opacity for the glass lens!)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = 0.001f }
-            ) {
+            CompositionLocalProvider(LocalDensity provides cappedLabelDensity) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(4.dp)
-                        .layerBackdrop(navBarActiveIconsBackdrop),
+                        .padding(spacing.space050)
+                        .selectableGroup(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items.forEachIndexed { index, item ->
-                        val isHovered = index == activePreviewIndex
-                        val itemScaleState = animateFloatAsState(
-                            targetValue = if (isHovered && isPressedOrDragging) 1.05f else 1.0f,
-                            animationSpec = spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMedium),
-                            label = "tab_item_scale"
-                        )
+                        val isSelected = index == selectedIndex
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .graphicsLayer {
-                                    val s = itemScaleState.value
-                                    scaleX = s
-                                    scaleY = s
+                                .semantics(mergeDescendants = true) {
+                                    role = Role.Tab
+                                    selected = isSelected
+                                    onClick(label = item.label) {
+                                        if (index != latestSelected) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            latestOnSelect(index)
+                                        }
+                                        true
+                                    }
                                 },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = item.selectedIcon,
+                                imageVector = item.icon,
                                 contentDescription = null,
-                                tint = colors.accentBlue,
-                                modifier = Modifier.size(23.dp)
+                                tint = restInkColor,
+                                modifier = Modifier.size(spacing.iconLg)
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(spacing.space025))
                             Text(
                                 text = item.label,
-                                color = colors.accentBlue,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
+                                style = typography.caption2,
+                                color = restInkColor,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+                    }
+                }
+            }
+
+            // Layer 3: Offscreen-only Accent Blue active tab icons & labels (alpha=0.001f keeps draw pass alive
+            // while rendering 0/255 on screen; clearAndSetSemantics isolates it from TalkBack!)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clearAndSetSemantics {}
+                    .graphicsLayer { alpha = 0.001f }
+            ) {
+                CompositionLocalProvider(LocalDensity provides cappedLabelDensity) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(spacing.space050)
+                            .layerBackdrop(navBarActiveIconsBackdrop),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items.forEachIndexed { index, item ->
+                            val isHovered = index == activePreviewIndex
+                            val itemScaleState = animateFloatAsState(
+                                targetValue = if (isHovered && isPressedOrDragging) 1.05f else 1.0f,
+                                animationSpec = spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMedium),
+                                label = "tab_item_scale"
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .graphicsLayer {
+                                        val s = itemScaleState.value
+                                        scaleX = s
+                                        scaleY = s
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = item.selectedIcon,
+                                    contentDescription = null,
+                                    tint = colors.accentBlue,
+                                    modifier = Modifier.size(spacing.iconLg)
+                                )
+                                Spacer(modifier = Modifier.height(spacing.space025))
+                                Text(
+                                    text = item.label,
+                                    style = typography.caption2Emphasized,
+                                    color = colors.accentBlue,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
@@ -1324,13 +1485,16 @@ fun AppleSlimSlider(
     onValueChangeFinished: () -> Unit = {},
     modifier: Modifier = Modifier,
     activeTrackColor: Color = ReaderTheme.colors.accentBlue,
-    trackHeightRest: Dp = 4.2.dp,
-    trackHeightActive: Dp = 6.2.dp,
+    trackHeightRest: Dp = 4.dp,
+    trackHeightActive: Dp = 6.dp,
     thumbWidth: Dp = 24.dp,
     thumbHeight: Dp = 16.dp,
     scrollSafe: Boolean = false,
+    contentDescription: String? = null,
+    valueDescription: ((Float) -> String)? = null,
 ) {
     val colors = ReaderTheme.colors
+    val spacing = ReaderTheme.spacing
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val clamped = value.coerceIn(0f, 1f)
@@ -1356,7 +1520,20 @@ fun AppleSlimSlider(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .height(spacing.minTouchTarget)
+            .semantics(mergeDescendants = true) {
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+                stateDescription = valueDescription?.invoke(clamped) ?: "${(clamped * 100f).roundToInt()}%"
+                progressBarRangeInfo = ProgressBarRangeInfo(clamped, 0f..1f)
+                setProgress { target ->
+                    val next = target.coerceIn(0f, 1f)
+                    latestOnChange(next)
+                    latestOnFinished()
+                    true
+                }
+            }
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(scrollSafe, thumbWidthPx) {
                 val touchSlop = viewConfiguration.touchSlop
@@ -1585,13 +1762,16 @@ fun LiquidGlassSegmentedControl(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 14.dp,
+    cornerRadius: Dp = ReaderTheme.radii.md,
     fontSizeSp: Float = 13f,
-    itemHeight: Dp = 34.dp,
+    itemHeight: Dp = 36.dp,
     accentPill: Boolean = false,
 ) {
     val colors = ReaderTheme.colors
+    val spacing = ReaderTheme.spacing
+    val a11y = ReaderTheme.accessibility
     val density = LocalDensity.current
+    val dynamicItemHeight = maxOf(itemHeight, (fontSizeSp * density.fontScale * 1.6f).dp + spacing.space150)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val count = items.size.coerceAtLeast(1)
@@ -1644,26 +1824,32 @@ fun LiquidGlassSegmentedControl(
     val trackBg = if (colors.isDark) Color.White.copy(alpha = 0.085f) else Color.Black.copy(alpha = 0.065f)
     val trackBorder = if (colors.isDark) Color.White.copy(alpha = 0.075f) else Color.Black.copy(alpha = 0.14f)
 
-    // Outer Box is intentionally UNCLIPPED so the crystal glass pill smoothly overflows above/below when dragged!
+    // Outer Box enforces >= 48dp minimum touch target and stays UNCLIPPED so the glass pill overflows when dragged
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(itemHeight + 6.dp),
+            .heightIn(min = spacing.minTouchTarget),
         contentAlignment = Alignment.Center
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(dynamicItemHeight + spacing.space100),
+            contentAlignment = Alignment.Center
+        ) {
         // Recessed translucent track background
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(trackShape)
                 .background(trackBg)
-                .border(0.65.dp, trackBorder, trackShape)
+                .border(if (a11y.highContrast) 1.dp else 0.65.dp, trackBorder, trackShape)
         )
 
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(3.dp)
+                .padding(spacing.space050)
         ) {
             val itemWidthDp = maxWidth / count
             val totalWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
@@ -1862,22 +2048,24 @@ fun LiquidGlassSegmentedControl(
 
                 // Segment labels
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .selectableGroup(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items.forEachIndexed { idx, label ->
-                        val selected = idx == previewIndex
+                        val isSegSelected = idx == previewIndex
                         val textColor by animateColorAsState(
                             targetValue = when {
-                                selected && accentPill -> Color.White
-                                selected -> colors.labelPrimary
+                                isSegSelected && accentPill -> colors.onAccent
+                                isSegSelected -> colors.labelPrimary
                                 else -> colors.labelSecondary
                             },
                             animationSpec = tween(160),
                             label = "seg_text_color"
                         )
                         val labelScaleState = animateFloatAsState(
-                            targetValue = if (selected && isPressedOrDragging) 1.06f else 1.0f,
+                            targetValue = if (isSegSelected && isPressedOrDragging) 1.06f else 1.0f,
                             animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
                             label = "seg_label_scale"
                         )
@@ -1885,6 +2073,17 @@ fun LiquidGlassSegmentedControl(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .semantics(mergeDescendants = true) {
+                                    role = Role.Tab
+                                    selected = idx == safeSelected
+                                    onClick(label = label) {
+                                        if (idx != latestSelected) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            latestOnSelect(idx)
+                                        }
+                                        true
+                                    }
+                                }
                                 .graphicsLayer {
                                     val s = labelScaleState.value
                                     scaleX = s
@@ -1896,13 +2095,15 @@ fun LiquidGlassSegmentedControl(
                                 text = label,
                                 color = textColor,
                                 fontSize = fontSizeSp.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (isSegSelected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
             }
+        }
         }
     }
 }
@@ -1920,6 +2121,7 @@ fun TopProgressiveBlurEdge(
     tintColor: Color = ReaderTheme.colors.background,
 ) {
     val colors = ReaderTheme.colors
+    val a11y = ReaderTheme.accessibility
     val liveStatusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val stableStatusBarHeight = LocalStableStatusBarTop.current
     val statusBarHeight = if (stableStatusBarHeight > 0.dp) stableStatusBarHeight else liveStatusBarHeight
@@ -1930,6 +2132,7 @@ fun TopProgressiveBlurEdge(
             .fillMaxWidth()
             .height(totalHeight)
     ) {
+        if (!a11y.reduceTransparency) {
         // Band 1: Full height gentle blur (7dp) fading smoothly to zero before static header titles
         ProgressiveBlurBand(
             backdrop = backdrop,
@@ -1969,17 +2172,27 @@ fun TopProgressiveBlurEdge(
             )
         )
 
+        }
+
         // Subtle atmospheric top tint keeping status bar clock & icons crisp on any book cover
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        0.00f to tintColor.copy(alpha = if (colors.isDark) 0.52f else 0.44f),
-                        0.52f to tintColor.copy(alpha = if (colors.isDark) 0.22f else 0.18f),
-                        0.82f to tintColor.copy(alpha = if (colors.isDark) 0.05f else 0.04f),
-                        1.00f to Color.Transparent,
-                    )
+                    if (a11y.reduceTransparency) {
+                        Brush.verticalGradient(
+                            0.00f to tintColor.copy(alpha = 0.96f),
+                            0.68f to tintColor.copy(alpha = 0.88f),
+                            1.00f to Color.Transparent,
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            0.00f to tintColor.copy(alpha = if (colors.isDark) 0.52f else 0.44f),
+                            0.52f to tintColor.copy(alpha = if (colors.isDark) 0.22f else 0.18f),
+                            0.82f to tintColor.copy(alpha = if (colors.isDark) 0.05f else 0.04f),
+                            1.00f to Color.Transparent,
+                        )
+                    }
                 )
         )
     }
@@ -2112,12 +2325,14 @@ fun LiquidGlassMorphCard(
                         saturation = if (colors.isDark) 1.12f else 1.08f,
                     )
                     blur(blurRadius.toPx())
-                    lens(
-                        refractionHeight = refractionHeight.toPx(),
-                        refractionAmount = refractionAmount.toPx(),
-                        depthEffect = true,
-                        chromaticAberration = true,
-                    )
+                    if (shape is CornerBasedShape) {
+                        lens(
+                            refractionHeight = refractionHeight.toPx(),
+                            refractionAmount = refractionAmount.toPx(),
+                            depthEffect = true,
+                            chromaticAberration = true,
+                        )
+                    }
                 },
                 highlight = if (colors.isDark) {
                     {
@@ -2555,12 +2770,14 @@ internal fun LiquidGlassDynamicMorphCard(
                     saturation = if (isDark) 1.12f else 1.08f,
                 )
                 blur(activeBlurDp.toPx())
-                lens(
-                    refractionHeight = refractionHeight.toPx(),
-                    refractionAmount = refractionAmount.toPx(),
-                    depthEffect = true,
-                    chromaticAberration = !isActivelyMorphing,
-                )
+                if (shapeProvider() is CornerBasedShape) {
+                    lens(
+                        refractionHeight = refractionHeight.toPx(),
+                        refractionAmount = refractionAmount.toPx(),
+                        depthEffect = true,
+                        chromaticAberration = !isActivelyMorphing,
+                    )
+                }
             },
             highlight = if (isDark && !isActivelyMorphing) {
                 {
@@ -2758,6 +2975,8 @@ fun LiquidGlassAnchoredMorphPopover(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = ReaderTheme.colors
+    val spacing = ReaderTheme.spacing
+    val layoutMetrics = ReaderTheme.layout
     val density = LocalDensity.current
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -2825,7 +3044,9 @@ fun LiquidGlassAnchoredMorphPopover(
 
     if (!keepMounted) return
 
-    val statusBarTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
+    val liveStatusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val stableStatusTop = LocalStableStatusBarTop.current
+    val statusBarTopPx = with(density) { maxOf(liveStatusTop, stableStatusTop).toPx() }
     val navBarBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
     val imeBottomPx = with(density) { WindowInsets.ime.asPaddingValues().calculateBottomPadding().toPx() }
     val scrimMaxAlpha = when {
@@ -2839,6 +3060,7 @@ fun LiquidGlassAnchoredMorphPopover(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .semantics { isTraversalGroup = true }
             .onGloballyPositioned { coords ->
                 val p = coords.positionInRoot()
                 hostOriginX = p.x
@@ -2847,9 +3069,9 @@ fun LiquidGlassAnchoredMorphPopover(
     ) {
         val rootWPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val rootHPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val edgePadPx = with(density) { 12.dp.toPx() }
-        val topSafePx = statusBarTopPx + with(density) { 8.dp.toPx() }
-        val bottomSafePx = max(navBarBottomPx, imeBottomPx) + with(density) { 14.dp.toPx() }
+        val edgePadPx = with(density) { layoutMetrics.margin.toPx() }
+        val topSafePx = statusBarTopPx + with(density) { spacing.space100.toPx() }
+        val bottomSafePx = max(navBarBottomPx, imeBottomPx) + with(density) { spacing.space200.toPx() }
 
         val rawTargetWPx = min(with(density) { expandedWidth.toPx() }, rootWPx - edgePadPx * 2f).coerceAtLeast(120f)
         val rawTargetHPx = min(with(density) { expandedHeight.toPx() }, (rootHPx - topSafePx - bottomSafePx).coerceAtLeast(140f))

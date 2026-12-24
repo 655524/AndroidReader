@@ -1401,7 +1401,7 @@ private fun ReaderAppRoot(
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = stableStatusBarTop + 18.dp)
+                    .padding(top = stableStatusBarTop + 16.dp)
             ) {
                 LiquidGlassSurface(
                     backdrop = if (activeBook == null) shellBackdrop else null,
@@ -1410,7 +1410,7 @@ private fun ReaderAppRoot(
                     enableOuterShadow = false,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CircularProgressIndicator(
@@ -1433,7 +1433,7 @@ private fun ReaderAppRoot(
                     exit = fadeOut() + slideOutVertically { -it },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = stableStatusBarTop + 18.dp)
+                        .padding(top = stableStatusBarTop + 16.dp)
                 ) {
                 toastMessage?.let { msg ->
                     LiquidGlassSurface(
@@ -1447,7 +1447,7 @@ private fun ReaderAppRoot(
                             color = colors.labelPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
                     }
                 }

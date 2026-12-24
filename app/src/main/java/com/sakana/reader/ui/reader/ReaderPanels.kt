@@ -227,8 +227,8 @@ fun SelectionAnnotationGlassBar(
         modifier = modifier.padding(horizontal = 16.dp)
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Row 1: Scrollable highlight colors (built-in + custom) + add custom color (+) + pinned dismiss
             Row(
@@ -240,7 +240,7 @@ fun SelectionAnnotationGlassBar(
                         .weight(1f, fill = false)
                         .horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     styles.forEach { style ->
                         HighlightSwatchButton(
@@ -278,7 +278,7 @@ fun SelectionAnnotationGlassBar(
 
             // Row 2: Search in book, Note, Copy, Share
             Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MiniGlassAction(
@@ -367,12 +367,12 @@ private fun MiniGlassAction(
         modifier = modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 5.dp, vertical = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = label, tint = colors.labelPrimary, modifier = Modifier.size(15.dp))
         Spacer(modifier = Modifier.width(3.dp))
-        Text(label, color = colors.labelPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(label, color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -933,7 +933,7 @@ private fun ReaderQuickActionPopoverContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1009,7 +1009,7 @@ private fun ReaderQuickActionPopoverContent(
                     // Authentic Chinese Apple Books "大小" glyph (matches video 00:02!)
                     Text(
                         text = buildAnnotatedString {
-                            withStyle(SpanStyle(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)) {
+                            withStyle(SpanStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)) {
                                 append("大")
                             }
                             withStyle(SpanStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium)) {
@@ -1049,13 +1049,13 @@ private fun QuickPopoverTile(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         iconContent(tint)
         Text(
             text = label,
             color = if (active) colors.accentBlue else colors.labelPrimary.copy(alpha = 0.90f),
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1
         )
@@ -1081,7 +1081,7 @@ private fun QuickPopoverListRow(
                 scaleY = scale
             }
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -1094,7 +1094,7 @@ private fun QuickPopoverListRow(
         Text(
             text = label,
             color = colors.labelPrimary,
-            fontSize = 15.5.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1132,7 +1132,7 @@ private fun ReaderThemeAndSettingsCardContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         // 1. Header Row: Circular Glass Close Button + "主题与设置"
@@ -1172,10 +1172,10 @@ private fun ReaderThemeAndSettingsCardContent(
         }
 
         // 2. Quick Control Dual Pills Row: [ 小 | 大 ]  +  [ 翻页样式 | 亮暗外观 ]
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Left Font-Size Pill: 小 / 大
@@ -1326,8 +1326,8 @@ private fun ReaderThemeAndSettingsCardContent(
                 when (inlineSubPanel) {
                     1 -> {
                         val shortLabels = listOf("层次覆盖", "仿真卷页", "淡入淡出", "滚动")
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("翻页与滚动方式", color = colors.labelSecondary, fontSize = 11.5.sp)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("翻页与滚动方式", color = colors.labelSecondary, fontSize = 12.sp)
                             LiquidGlassSegmentedControl(
                                 items = shortLabels,
                                 selectedIndex = PageTurnMode.entries.indexOf(settings.pageTurnMode).coerceAtLeast(0),
@@ -1343,8 +1343,8 @@ private fun ReaderThemeAndSettingsCardContent(
                         }
                     }
                     2 -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("外观模式（与主页同步）", color = colors.labelSecondary, fontSize = 11.5.sp)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("外观模式（与主页同步）", color = colors.labelSecondary, fontSize = 12.sp)
                             LiquidGlassSegmentedControl(
                                 items = AppearanceMode.entries.map { it.label },
                                 selectedIndex = AppearanceMode.entries.indexOf(settings.appearanceMode).coerceAtLeast(0),
@@ -1405,7 +1405,7 @@ private fun ReaderThemeAndSettingsCardContent(
 
         // 4. 6 Pure-Background Theme Cards in 3x2 Grid (原始 / 安静 / 纸质 / 护眼 / 平静 / 专注)
         // Switching theme ONLY changes page background/color palette without modifying font or typography!
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Ordered by correlated color temperature (cool -> warm): 专注 -> 安静 -> 原始 -> 护眼 -> 纸质 -> 平静
             val themesByColorTemp = listOf(
                 ReaderPresetTheme.FOCUS,
@@ -1418,7 +1418,7 @@ private fun ReaderThemeAndSettingsCardContent(
             themesByColorTemp.chunked(3).forEach { rowItems ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowItems.forEach { theme ->
                         val selected = settings.presetTheme == theme
@@ -1460,7 +1460,7 @@ private fun ReaderThemeAndSettingsCardContent(
                                     tint = previewFg.copy(alpha = 0.82f),
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(top = 7.dp, end = 7.dp)
+                                        .padding(top = 8.dp, end = 8.dp)
                                         .size(14.dp)
                                 )
                             }
@@ -1564,7 +1564,7 @@ private fun ReaderCustomizeCardContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
         // Header: Circular Back (<) + "自定义" + Circular Close (×)
         Row(
@@ -1649,7 +1649,7 @@ private fun ReaderCustomizeCardContent(
                         .clip(CircleShape)
                         .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
                         .clickable(onClick = onImportFont)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(Icons.Rounded.FontDownload, null, tint = colors.accentBlueSoftText, modifier = Modifier.size(14.dp))
@@ -1675,7 +1675,7 @@ private fun ReaderCustomizeCardContent(
                                 shape = RoundedCornerShape(13.dp)
                             )
                             .clickable { onUpdateSettings { it.copy(fontFamilyId = f.id) } }
-                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -1688,7 +1688,7 @@ private fun ReaderCustomizeCardContent(
                         Text(
                             text = f.category,
                             color = if (selected) Color.White.copy(alpha = 0.80f) else colors.labelSecondary,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             maxLines = 1,
                         )
                     }
@@ -1705,7 +1705,7 @@ private fun ReaderCustomizeCardContent(
                                 shape = RoundedCornerShape(13.dp)
                             )
                             .clickable { onUpdateSettings { it.copy(fontFamilyId = cf.id) } }
-                            .padding(horizontal = 13.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -1718,7 +1718,7 @@ private fun ReaderCustomizeCardContent(
                         Text(
                             text = "自导入",
                             color = if (selected) Color.White.copy(alpha = 0.80f) else colors.labelSecondary,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             maxLines = 1,
                         )
                     }
@@ -1896,13 +1896,13 @@ private fun ReaderCustomizeCardContent(
                     )
                     .onGloballyPositioned { tapZoneArrowCoords = it }
                     .clickable { onOpenTapZoneEditor(tapZoneArrowCoords.toAnchorBoundsPx()) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
@@ -1915,7 +1915,7 @@ private fun ReaderCustomizeCardContent(
                         Text(
                             text = "点击区域划分（9 宫格）",
                             color = colors.labelPrimary,
-                            fontSize = 14.5.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
@@ -1970,13 +1970,13 @@ private fun ReaderCustomizeCardContent(
                     )
                     .onGloballyPositioned { highlightArrowCoords = it }
                     .clickable { onOpenHighlightColorEditor(highlightArrowCoords.toAnchorBoundsPx()) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
@@ -1989,7 +1989,7 @@ private fun ReaderCustomizeCardContent(
                         Text(
                             text = "自定义高亮颜色",
                             color = colors.labelPrimary,
-                            fontSize = 14.5.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
@@ -2088,7 +2088,7 @@ private fun ReaderCustomizeCardContent(
                         }
                         onShowMessage("已恢复默认排版与系统亮度")
                     }
-                    .padding(vertical = 11.dp),
+                    .padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2115,7 +2115,7 @@ private fun ToggleSettingRow(
             .clip(RoundedCornerShape(12.dp))
             .background(rowBg)
             .border(0.7.dp, rowBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -2258,7 +2258,7 @@ fun ReaderTocAndAnnotationsSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 18.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2343,7 +2343,7 @@ fun ReaderTocAndAnnotationsSheet(
                                         }
                                         onDismiss()
                                     }
-                                    .padding(start = startIndent, end = 10.dp, top = 13.dp, bottom = 13.dp),
+                                    .padding(start = startIndent, end = 8.dp, top = 12.dp, bottom = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -2376,7 +2376,7 @@ fun ReaderTocAndAnnotationsSheet(
                     // Color filter strip
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(bottom = 10.dp)
+                        modifier = Modifier.padding(bottom = 8.dp)
                     ) {
                         item {
                             Box(
@@ -2405,7 +2405,7 @@ fun ReaderTocAndAnnotationsSheet(
                                     )
                                     .border(if (sel) 1.dp else 0.7.dp, if (sel) colors.accentBlue else glassCardBorder, CircleShape)
                                     .clickable { colorFilterKey = if (sel) null else style.storageKey }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
@@ -2427,7 +2427,7 @@ fun ReaderTocAndAnnotationsSheet(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(filteredAnnotations, key = { it.id }) { ann ->
                                 val hc = resolveHighlightStyle(ann.colorName, customColors)
@@ -2635,7 +2635,7 @@ fun ReaderSearchSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 18.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
         ) {
             // Header row: Title + book context subtitle + translucent close button
             Row(
@@ -2712,7 +2712,7 @@ fun ReaderSearchSheet(
                     .background(glassInputBg)
                     .background(glassCardSheen)
                     .border(if (isInputFocused) 1.15.dp else 0.75.dp, inputBorderColor, CircleShape)
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -2859,7 +2859,7 @@ fun ReaderSearchSheet(
                                             .background(glassCardSheen)
                                             .border(0.7.dp, glassBorder, CircleShape)
                                             .clickable { onQueryChange(past) }
-                                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -2912,7 +2912,7 @@ fun ReaderSearchSheet(
                             Text(
                                 text = "全书共 ${chapters.size} 章 · 约 ${totalEstimatedPages.coerceAtLeast(1)} 页",
                                 color = colors.labelSecondary,
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                             )
                         }
                         if (currentChapter != null && currentChapter.title.isNotBlank()) {
@@ -2922,12 +2922,12 @@ fun ReaderSearchSheet(
                                     .clip(CircleShape)
                                     .background(glassCardBg)
                                     .border(0.65.dp, glassBorder, CircleShape)
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     text = "当前：${currentChapter.title}",
                                     color = colors.labelSecondary,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -2937,7 +2937,7 @@ fun ReaderSearchSheet(
                         Text(
                             text = "点选结果可直达对应段落，并支持一键返回原阅读位置",
                             color = colors.labelTertiary,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 12.dp)
                         )
@@ -2954,14 +2954,14 @@ fun ReaderSearchSheet(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CircularProgressIndicator(
                                 color = colors.accentBlue,
                                 strokeWidth = 2.2.dp,
                                 modifier = Modifier.size(24.dp)
                             )
-                            Text("正在检索书内全文…", color = colors.labelSecondary, fontSize = 13.5.sp)
+                            Text("正在检索书内全文…", color = colors.labelSecondary, fontSize = 14.sp)
                         }
                     }
                 }
@@ -3000,7 +3000,7 @@ fun ReaderSearchSheet(
                                     "未找到与「${query.trim()}」相关的内容"
                                 },
                                 color = colors.labelPrimary,
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                             )
@@ -3018,12 +3018,12 @@ fun ReaderSearchSheet(
                                         .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
                                         .border(0.7.dp, colors.accentBlue.copy(alpha = 0.40f), CircleShape)
                                         .clickable { searchScope = 0 }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
                                 ) {
                                     Text(
                                         text = "切换到全书查看",
                                         color = colors.accentBlueSoftText,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
@@ -3069,7 +3069,7 @@ fun ReaderSearchSheet(
                             .fillMaxWidth()
                             .weight(1f),
                         contentPadding = PaddingValues(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(
                             items = displayedResults,
@@ -3099,7 +3099,7 @@ fun ReaderSearchSheet(
                                         onSelectMatch(match)
                                         onDismiss()
                                     }
-                                    .padding(horizontal = 13.dp, vertical = 11.dp)
+                                    .padding(horizontal = 12.dp, vertical = 12.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -3125,12 +3125,12 @@ fun ReaderSearchSheet(
                                                 modifier = Modifier
                                                     .clip(CircleShape)
                                                     .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
-                                                    .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                                    .padding(horizontal = 6.dp, vertical = 1.4.dp)
                                             ) {
                                                 Text(
                                                     text = "本章",
                                                     color = colors.accentBlueSoftText,
-                                                    fontSize = 10.sp,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                 )
                                             }
@@ -3253,13 +3253,13 @@ fun NoteEditorDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(colors.elevatedSurface)
-                        .padding(10.dp)
+                        .padding(8.dp)
                 )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     availableStyles.forEach { style ->
@@ -3303,7 +3303,7 @@ fun NoteEditorDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.elevatedSurface)
-                            .padding(10.dp),
+                            .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // Curated quick swatches
@@ -3311,7 +3311,7 @@ fun NoteEditorDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CuratedHighlightSwatches.forEach { (_, swHex) ->
                                 val swColor = parseColorFromHex(swHex) ?: Color(0xFF4A777D)
@@ -3374,7 +3374,7 @@ fun NoteEditorDialog(
                                     }
                                 },
                                 singleLine = true,
-                                textStyle = TextStyle(color = colors.labelPrimary, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace),
+                                textStyle = TextStyle(color = colors.labelPrimary, fontSize = 13.sp, fontFamily = FontFamily.Monospace),
                                 cursorBrush = SolidColor(colors.accentBlue),
                                 modifier = Modifier
                                     .weight(1f)
@@ -3389,12 +3389,12 @@ fun NoteEditorDialog(
                                     .background(if (inlineUnderline) colors.accentBlue.copy(alpha = 0.18f) else colors.cardSurface)
                                     .border(0.7.dp, if (inlineUnderline) colors.accentBlue else colors.divider, RoundedCornerShape(8.dp))
                                     .clickable { inlineUnderline = !inlineUnderline }
-                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     text = if (inlineUnderline) "下划线" else "高亮",
                                     color = if (inlineUnderline) colors.accentBlue else colors.labelSecondary,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -3415,9 +3415,9 @@ fun NoteEditorDialog(
                                         chosenColorKey = created.id
                                         showInlinePicker = false
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Text("选用", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text("选用", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -3475,7 +3475,7 @@ fun TapZonesMiniGridBadge(
             .size(26.dp)
             .clip(RoundedCornerShape(5.dp))
             .background(if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
-            .padding(2.5.dp),
+            .padding(2.4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         for (r in 0..2) {
@@ -3540,8 +3540,8 @@ fun TapZoneEditorSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Header
             Row(
@@ -3559,7 +3559,7 @@ fun TapZoneEditorSheet(
                     Text(
                         text = "轻点任意格子循环切换：上页 → 下页 → 菜单 → 无操作",
                         color = colors.labelSecondary,
-                        fontSize = 11.5.sp
+                        fontSize = 12.sp
                     )
                 }
                 Row(
@@ -3575,12 +3575,12 @@ fun TapZoneEditorSheet(
                                 hintMessage = null
                                 onUpdateZones(TapZonePreset.CLASSIC.zones)
                             }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = "重置",
                             color = colors.accentBlue,
-                            fontSize = 12.5.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -3630,7 +3630,7 @@ fun TapZoneEditorSheet(
                         Text(
                             text = preset.label,
                             color = if (active) Color.White else colors.labelPrimary,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -3654,7 +3654,7 @@ fun TapZoneEditorSheet(
                             color = if (colors.isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(26.dp)
                         )
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -3672,14 +3672,14 @@ fun TapZoneEditorSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         for (row in 0..2) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 for (col in 0..2) {
                                     val cellIdx = row * 3 + col
@@ -3746,7 +3746,7 @@ fun TapZoneEditorSheet(
                                         Text(
                                             text = cellLabels[cellIdx],
                                             color = colors.labelTertiary,
-                                            fontSize = 9.5.sp,
+                                            fontSize = 11.sp,
                                             modifier = Modifier.align(Alignment.TopStart)
                                         )
                                         Column(
@@ -3805,7 +3805,7 @@ fun TapZoneEditorSheet(
                 TapZoneAction.entries.forEach { act ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Box(
                             modifier = Modifier
@@ -3816,7 +3816,7 @@ fun TapZoneEditorSheet(
                         Text(
                             text = act.label,
                             color = colors.labelSecondary,
-                            fontSize = 11.5.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -4120,7 +4120,7 @@ fun CustomHighlightColorEditorSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
@@ -4156,7 +4156,7 @@ fun CustomHighlightColorEditorSheet(
                     .clip(RoundedCornerShape(14.dp))
                     .background(paperBg)
                     .border(0.7.dp, glassCardBorder, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 val previewAnnotated = remember(liveColor, isUnderline, inkColor) {
                     buildAnnotatedString {
@@ -4243,7 +4243,7 @@ fun CustomHighlightColorEditorSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CuratedHighlightSwatches.forEach { (swName, swHex) ->
@@ -4284,7 +4284,7 @@ fun CustomHighlightColorEditorSheet(
                         Text(
                             text = swName,
                             color = if (isSel) colors.labelPrimary else colors.labelSecondary,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1
                         )
@@ -4295,7 +4295,7 @@ fun CustomHighlightColorEditorSheet(
             // Hex + Custom Name input row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -4312,7 +4312,7 @@ fun CustomHighlightColorEditorSheet(
                         .clip(RoundedCornerShape(11.dp))
                         .background(glassCardBg)
                         .border(0.7.dp, glassCardBorder, RoundedCornerShape(11.dp))
-                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
                 ) {
                     BasicTextField(
                         value = hexInput,
@@ -4341,7 +4341,7 @@ fun CustomHighlightColorEditorSheet(
                         .clip(RoundedCornerShape(11.dp))
                         .background(glassCardBg)
                         .border(0.7.dp, glassCardBorder, RoundedCornerShape(11.dp))
-                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
                 ) {
                     if (nameInput.isEmpty()) {
                         Text(
@@ -4370,7 +4370,7 @@ fun CustomHighlightColorEditorSheet(
                     Text(
                         text = "已保存的自定义颜色（轻点载入，点 × 移除）",
                         color = colors.labelSecondary,
-                        fontSize = 11.5.sp
+                        fontSize = 12.sp
                     )
                     Row(
                         modifier = Modifier
@@ -4389,9 +4389,9 @@ fun CustomHighlightColorEditorSheet(
                                         applyHexToHsv(item.hex, item.name)
                                         isUnderline = item.isUnderline
                                     }
-                                    .padding(start = 8.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                                    .padding(start = 8.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 if (item.isUnderline) {
                                     Icon(

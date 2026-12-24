@@ -172,7 +172,7 @@ fun BookSourceManagerSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
@@ -258,7 +258,7 @@ fun BookSourceManagerSheet(
                         .background(glassCardBg)
                         .border(0.7.dp, glassCardBorder, RoundedCornerShape(16.dp))
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "输入书源 JSON 链接（GitHub Raw / 网盘直链 / 聚合站）",
@@ -271,7 +271,7 @@ fun BookSourceManagerSheet(
                             .clip(RoundedCornerShape(11.dp))
                             .background(colors.cardSurface)
                             .border(0.7.dp, colors.divider, RoundedCornerShape(11.dp))
-                            .padding(horizontal = 11.dp, vertical = 10.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         if (urlInput.isEmpty()) {
                             Text(
@@ -304,9 +304,9 @@ fun BookSourceManagerSheet(
                                     val pasted = readClipboardText()
                                     if (pasted.isNotEmpty()) urlInput = pasted
                                 }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Text("粘贴剪贴板", color = colors.labelPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            Text("粘贴剪贴板", color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                         Spacer(modifier = Modifier.weight(1f))
                         Box(
@@ -326,16 +326,16 @@ fun BookSourceManagerSheet(
                                         }
                                     }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isImporting) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 1.8.dp, color = Color.White)
-                                    Text("导入中…", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("导入中…", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             } else {
-                                Text("下载并导入", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text("下载并导入", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -355,7 +355,7 @@ fun BookSourceManagerSheet(
                         .background(glassCardBg)
                         .border(0.7.dp, glassCardBorder, RoundedCornerShape(16.dp))
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "直接粘贴 Legado 书源 JSON 文本（单条对象或数组均可）",
@@ -369,7 +369,7 @@ fun BookSourceManagerSheet(
                             .clip(RoundedCornerShape(11.dp))
                             .background(colors.cardSurface)
                             .border(0.7.dp, colors.divider, RoundedCornerShape(11.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
                     ) {
                         if (rawJsonInput.isEmpty()) {
                             Text(
@@ -399,9 +399,9 @@ fun BookSourceManagerSheet(
                                     val pasted = readClipboardText()
                                     if (pasted.isNotEmpty()) rawJsonInput = pasted
                                 }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Text("读取剪贴板", color = colors.labelPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            Text("读取剪贴板", color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                         Spacer(modifier = Modifier.weight(1f))
                         Box(
@@ -421,9 +421,9 @@ fun BookSourceManagerSheet(
                                         }
                                     }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
-                            Text("解析并写入", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text("解析并写入", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -462,13 +462,13 @@ fun BookSourceManagerSheet(
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(modifier = Modifier.weight(1f)) {
                         if (filterQuery.isEmpty()) {
-                            Text("筛选已导入书源（名称 / 分组 / 域名）", color = colors.labelTertiary, fontSize = 12.5.sp)
+                            Text("筛选已导入书源（名称 / 分组 / 域名）", color = colors.labelTertiary, fontSize = 13.sp)
                         }
                         BasicTextField(
                             value = filterQuery,
                             onValueChange = { filterQuery = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = colors.labelPrimary, fontSize = 12.5.sp),
+                            textStyle = TextStyle(color = colors.labelPrimary, fontSize = 13.sp),
                             cursorBrush = SolidColor(colors.accentBlue),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -484,7 +484,7 @@ fun BookSourceManagerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MiniChipAction("全部启用", colors.labelPrimary, glassCardBg, glassCardBorder) { onSetAllEnabled(true) }
@@ -532,7 +532,7 @@ fun BookSourceManagerSheet(
                         Text(
                             text = if (sources.isEmpty()) "点击上方「网络导入」贴入开源阅读 JSON 书源链接即可" else "尝试更换筛选关键词",
                             color = colors.labelSecondary,
-                            fontSize = 12.5.sp
+                            fontSize = 13.sp
                         )
                     }
                 }
@@ -551,7 +551,7 @@ fun BookSourceManagerSheet(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(glassCardBg)
                                 .border(0.7.dp, glassCardBorder, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(
@@ -575,7 +575,7 @@ fun BookSourceManagerSheet(
                                         Text(
                                             text = src.bookSourceGroup.substringBefore(",").take(8),
                                             color = colors.accentBlue,
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier
                                                 .clip(CircleShape)
@@ -587,7 +587,7 @@ fun BookSourceManagerSheet(
                                         Text(
                                             text = "含 JS",
                                             color = Color(0xFFD97706),
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier
                                                 .clip(CircleShape)
@@ -598,7 +598,7 @@ fun BookSourceManagerSheet(
                                         Text(
                                             text = "非文本",
                                             color = colors.labelTertiary,
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             modifier = Modifier
                                                 .clip(CircleShape)
                                                 .background(colors.elevatedSurface)
@@ -651,7 +651,7 @@ fun BookSourceManagerSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -660,12 +660,12 @@ fun BookSourceManagerSheet(
                     text = "确定要删除已导入的 ${sources.size} 条网络书源吗？已打包入库的离线 EPUB 不会受影响。",
                     color = colors.labelSecondary,
                     fontSize = 13.sp,
-                    lineHeight = 18.5.sp
+                    lineHeight = 19.sp
                 )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -674,10 +674,10 @@ fun BookSourceManagerSheet(
                         .background(glassCardBg)
                         .border(0.7.dp, glassCardBorder, CircleShape)
                         .clickable { showClearConfirm = false }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("取消", color = colors.labelPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
                 Box(
                     modifier = Modifier
@@ -688,10 +688,10 @@ fun BookSourceManagerSheet(
                             showClearConfirm = false
                             onDeleteAllSources()
                         }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("清空", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text("清空", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -804,7 +804,7 @@ fun OnlineBookDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Top bar
@@ -874,14 +874,14 @@ fun OnlineBookDetailSheet(
                         Text(
                             text = currentHit.sourceName,
                             color = colors.accentBlue,
-                            fontSize = 10.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(colors.accentBlue.copy(alpha = 0.14f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                         if (totalChapters > 0) {
                             Text(
@@ -896,7 +896,7 @@ fun OnlineBookDetailSheet(
                         Text(
                             text = introText,
                             color = colors.labelSecondary,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             lineHeight = 16.sp,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
@@ -916,7 +916,7 @@ fun OnlineBookDetailSheet(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             CircularProgressIndicator(color = colors.accentBlue, strokeWidth = 2.4.dp, modifier = Modifier.size(30.dp))
                             Text("正在从「${currentHit.sourceName}」解析目录…", color = colors.labelSecondary, fontSize = 13.sp)
@@ -933,9 +933,9 @@ fun OnlineBookDetailSheet(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(detailError ?: "解析失败", color = colors.destructiveRed, fontSize = 13.5.sp)
+                            Text(detailError ?: "解析失败", color = colors.destructiveRed, fontSize = 14.sp)
                             Row(
                                 modifier = Modifier
                                     .clip(CircleShape)
@@ -943,7 +943,7 @@ fun OnlineBookDetailSheet(
                                     .clickable { reloadNonce++ }
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Rounded.Refresh, null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 Text("重试解析", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -967,7 +967,7 @@ fun OnlineBookDetailSheet(
                             Text(
                                 text = "该书源的目录规则可能依赖动态 JS 脚本或站点已改版，可尝试切换其他书源结果。",
                                 color = colors.labelSecondary,
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                             )
                         }
                     }
@@ -981,8 +981,8 @@ fun OnlineBookDetailSheet(
                             .clip(RoundedCornerShape(14.dp))
                             .background(glassCardBg)
                             .border(0.7.dp, glassCardBorder, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1014,21 +1014,21 @@ fun OnlineBookDetailSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("第", color = colors.labelSecondary, fontSize = 12.5.sp)
+                            Text("第", color = colors.labelSecondary, fontSize = 13.sp)
                             ChapterNumberBox(
                                 value = rangeStartText,
                                 enabled = !isPackaging,
                                 onValueChange = { rangeStartText = it.filter(Char::isDigit).take(5) },
                                 modifier = Modifier.width(66.dp)
                             )
-                            Text("章  至  第", color = colors.labelSecondary, fontSize = 12.5.sp)
+                            Text("章  至  第", color = colors.labelSecondary, fontSize = 13.sp)
                             ChapterNumberBox(
                                 value = rangeEndText,
                                 enabled = !isPackaging,
                                 onValueChange = { rangeEndText = it.filter(Char::isDigit).take(5) },
                                 modifier = Modifier.width(66.dp)
                             )
-                            Text("章（共 $selectedCount 章）", color = colors.labelPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            Text("章（共 $selectedCount 章）", color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                     }
 
@@ -1055,7 +1055,7 @@ fun OnlineBookDetailSheet(
                                     Text(
                                         text = "${ch.index + 1}.",
                                         color = if (inRange) colors.accentBlue else colors.labelTertiary,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 12.sp,
                                         modifier = Modifier.width(34.dp)
                                     )
                                     Text(
@@ -1085,7 +1085,7 @@ fun OnlineBookDetailSheet(
                             .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.18f else 0.11f))
                             .border(0.8.dp, colors.accentBlue.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                             .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1095,7 +1095,7 @@ fun OnlineBookDetailSheet(
                             Text(
                                 text = "《${readyBook.title}》已打包为标准 EPUB 并加入书库",
                                 color = colors.labelPrimary,
-                                fontSize = 13.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -1110,7 +1110,7 @@ fun OnlineBookDetailSheet(
                                     onDismiss()
                                     onOpenBook(readyBook)
                                 }
-                                .padding(vertical = 11.dp),
+                                .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
@@ -1143,7 +1143,7 @@ fun OnlineBookDetailSheet(
                             Text(
                                 text = "正在缓存 $progressDone / $progressTotal 章",
                                 color = colors.labelPrimary,
-                                fontSize = 13.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
@@ -1173,7 +1173,7 @@ fun OnlineBookDetailSheet(
                         Text(
                             text = progressTitle.ifBlank { "准备抓取章节…" },
                             color = colors.labelSecondary,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1236,7 +1236,7 @@ fun OnlineBookDetailSheet(
                             Text(
                                 text = if (selectedCount > 0) "缓存 $selectedCount 章并打包 EPUB 入库" else "暂无可缓存章节",
                                 color = Color.White,
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -1273,11 +1273,11 @@ fun OnlineCoverThumbnail(
         Text(
             text = title.take(6),
             color = Color.White.copy(alpha = 0.90f),
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(5.dp)
+            modifier = Modifier.padding(4.dp)
         )
         if (!coverUrl.isNullOrBlank()) {
             AsyncImage(
@@ -1321,7 +1321,7 @@ private fun SourceActionPill(
                 RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 9.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1346,9 +1346,9 @@ private fun MiniChipAction(
             .background(bgColor)
             .border(0.7.dp, borderColor, CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        Text(label, color = textColor, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -1365,7 +1365,7 @@ private fun ChapterNumberBox(
             .clip(RoundedCornerShape(8.dp))
             .background(colors.cardSurface)
             .border(0.7.dp, colors.divider, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicTextField(
@@ -1374,7 +1374,7 @@ private fun ChapterNumberBox(
             enabled = enabled,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            textStyle = TextStyle(color = colors.labelPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+            textStyle = TextStyle(color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
             cursorBrush = SolidColor(colors.accentBlue),
             modifier = Modifier.fillMaxWidth()
         )

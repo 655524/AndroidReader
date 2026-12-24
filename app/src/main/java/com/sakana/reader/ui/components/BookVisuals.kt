@@ -302,7 +302,7 @@ fun BookCoverTransitionArt(
                             )
                         )
                     )
-                    .padding(28.dp),
+                    .padding(24.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxSize()) {
@@ -453,14 +453,14 @@ fun BookCoverView(
                             )
                         )
                     )
-                    .padding(10.dp),
+                    .padding(8.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Column(verticalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxSize()) {
                     Text(
                         text = book.format,
                         color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
@@ -475,7 +475,7 @@ fun BookCoverView(
                     Text(
                         text = book.author,
                         color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -706,7 +706,7 @@ fun BookActionSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -852,7 +852,7 @@ fun BookActionSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { activeSubSheet = null }
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -865,7 +865,7 @@ fun BookActionSheet(
                     Text(
                         text = headerLabel,
                         color = headerTint,
-                        fontSize = 15.5.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
@@ -891,7 +891,7 @@ fun BookActionSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     when (currentSub) {
                         BookActionSubSheet.EDIT_METADATA -> {
@@ -902,7 +902,7 @@ fun BookActionSheet(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(
                                         value = titleInput,
                                         onValueChange = { titleInput = it },
@@ -921,7 +921,7 @@ fun BookActionSheet(
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -930,7 +930,7 @@ fun BookActionSheet(
                                             .background(glassChipBg)
                                             .border(0.7.dp, glassChipBorder, CircleShape)
                                             .clickable { activeSubSheet = null }
-                                            .padding(vertical = 9.dp),
+                                            .padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -945,7 +945,7 @@ fun BookActionSheet(
                                                 activeSubSheet = null
                                                 onDismiss()
                                             }
-                                            .padding(vertical = 9.dp),
+                                            .padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text("保存", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -973,7 +973,7 @@ fun BookActionSheet(
                                         Text(
                                             "还没有自定义合集，在下方创建一个吧。",
                                             color = colors.labelSecondary,
-                                            fontSize = 13.5.sp,
+                                            fontSize = 14.sp,
                                             modifier = Modifier.padding(top = 6.dp)
                                         )
                                     } else {
@@ -989,11 +989,11 @@ fun BookActionSheet(
                                                     )
                                                     .border(0.7.dp, glassChipBorder, RoundedCornerShape(11.dp))
                                                     .clickable { onToggleCollection(col.id, !included) }
-                                                    .padding(vertical = 9.dp, horizontal = 12.dp),
+                                                    .padding(vertical = 8.dp, horizontal = 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Text(col.name, color = colors.labelPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+                                                Text(col.name, color = colors.labelPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                                 if (included) {
                                                     Icon(Icons.Rounded.Check, null, tint = colors.accentBlue, modifier = Modifier.size(18.dp))
                                                 }
@@ -1028,7 +1028,7 @@ fun BookActionSheet(
                                             .clip(CircleShape)
                                             .background(colors.accentBlue)
                                             .clickable { activeSubSheet = null }
-                                            .padding(vertical = 9.dp),
+                                            .padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text("完成", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1045,12 +1045,12 @@ fun BookActionSheet(
                                 Text(
                                     text = "确定要从离线书库中删除《${book.title}》吗？本书的本地副本与批注也会一并删除。",
                                     color = colors.labelSecondary,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 14.sp,
                                     lineHeight = 19.sp
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -1059,7 +1059,7 @@ fun BookActionSheet(
                                             .background(glassChipBg)
                                             .border(0.7.dp, glassChipBorder, CircleShape)
                                             .clickable { activeSubSheet = null }
-                                            .padding(vertical = 9.dp),
+                                            .padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -1074,7 +1074,7 @@ fun BookActionSheet(
                                                 onDismiss()
                                                 onDeleteBook()
                                             }
-                                            .padding(vertical = 9.dp),
+                                            .padding(vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text("确认删除", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1113,13 +1113,13 @@ private fun BookPopoverQuickTile(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
         Text(
             text = label,
             color = if (active) colors.accentBlue else colors.labelPrimary.copy(alpha = 0.90f),
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1
         )
@@ -1148,7 +1148,7 @@ private fun SheetActionItem(
                 scaleY = scale
             }
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
