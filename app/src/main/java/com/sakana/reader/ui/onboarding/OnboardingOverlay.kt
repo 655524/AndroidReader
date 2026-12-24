@@ -393,8 +393,8 @@ fun OnboardingOverlay(
                     crystalClear = true,
                     elevation = 20.dp,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .widthIn(max = 368.dp)
+                        .fillMaxWidth()
                 ) {
                     onboardingCardContent(Modifier.fillMaxWidth())
                 }
@@ -541,8 +541,8 @@ fun ReaderInteractiveTutorialOverlay(
                 crystalClear = true,
                 elevation = 0.dp,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 380.dp)
+                    .fillMaxWidth()
             ) {
                 val isFinished = stepIndex >= TutorialMissions.size
                 val progressFraction by animateFloatAsState(

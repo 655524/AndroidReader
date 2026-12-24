@@ -915,8 +915,8 @@ fun LiquidGlassBottomNavBar(
         // above & below the 64dp base glass platform when held/dragged!
         Box(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = maxWidth)
+                .fillMaxWidth()
                 .height(spacing.space800),
             contentAlignment = Alignment.Center
         ) {
@@ -1223,11 +1223,11 @@ fun LiquidGlassBottomNavBar(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(4.dp)
+                    .padding(spacing.space050)
             ) {
                 val count = items.size.coerceAtLeast(1)
-                val totalWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-                val trackHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+                val totalWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+                val trackHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
                 val itemWidthPx = totalWidthPx / count
 
                 Box(
