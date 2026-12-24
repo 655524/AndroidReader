@@ -129,6 +129,9 @@ fun StatsScreen(
     isSettingsExpanded: Boolean = false,
 ) {
     val colors = ReaderTheme.colors
+    val spacing = ReaderTheme.spacing
+    val typography = ReaderTheme.typography
+    val layout = ReaderTheme.layout
     val today = remember { LocalDate.now() }
     val currentMonth = remember(today) { YearMonth.from(today) }
     var selectedMonth by remember { mutableStateOf(currentMonth) }
@@ -241,32 +244,30 @@ fun StatsScreen(
             .fillMaxSize()
             .background(pageBg),
         contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = statusBarTop + 10.dp,
+            start = layout.margin,
+            end = layout.margin,
+            top = statusBarTop + spacing.space100,
             bottom = 128.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(spacing.space150)
     ) {
         // 1. Header Bar: "统计" + Chart/List Toggle Pill + Settings Orb
         item(key = "stats_header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = spacing.space050, vertical = spacing.space050),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = "统计",
                     color = colors.labelPrimary,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp
+                    style = typography.largeTitleEmphasized,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(spacing.space100)
                 ) {
                     StatsModeTogglePill(
                         mode = displayMode,
@@ -297,10 +298,10 @@ fun StatsScreen(
 
         // 2. 2x3 KPI Overview Grid (exact 6 cards from screenshot!)
         item(key = "stats_kpi_grid") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StatsKpiCard(
                         title = "书籍数量",
@@ -340,7 +341,7 @@ fun StatsScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StatsKpiCard(
                         title = "已读书籍",
@@ -380,7 +381,7 @@ fun StatsScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StatsKpiCard(
                         title = "累计时间",
@@ -696,8 +697,8 @@ private fun StatsKpiCard(
             .clip(shape)
             .background(cardBg)
             .border(0.7.dp, cardBorder, shape)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             text = title,
@@ -708,7 +709,7 @@ private fun StatsKpiCard(
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -827,7 +828,7 @@ private fun MonthlyReadingCalendarCard(
             .clip(shape)
             .background(cardBg)
             .border(0.7.dp, cardBorder, shape)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Month Switcher Bar: <  [ 2026年12月 v ]  >
@@ -856,7 +857,7 @@ private fun MonthlyReadingCalendarCard(
                     .clip(CircleShape)
                     .background(pillBg)
                     .clickable(onClick = onToggleMonthPicker)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -948,7 +949,7 @@ private fun MonthlyReadingCalendarCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
+                        .height(70.dp)
                 ) {
                     for (col in 0 until 7) {
                         val slot = row * 7 + col
@@ -1012,16 +1013,16 @@ private fun MonthlyReadingCalendarCard(
                                     ) {
                                         Text(
                                             text = if (extraCount > 0) {
-                                                "${leadBook.bookTitle.take(4)}\n+$extraCount 本"
+                                                "${leadBook.bookTitle.take(3)}\n+$extraCount"
                                             } else {
-                                                leadBook.bookTitle.take(6)
+                                                leadBook.bookTitle.take(4)
                                             },
                                             color = badgeText,
                                             fontSize = 11.sp,
-                                            lineHeight = 14.sp,
+                                            lineHeight = 12.sp,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 2,
-                                            overflow = TextOverflow.Clip
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 } else if (hasActivity && dayAgg != null) {
@@ -1038,9 +1039,10 @@ private fun MonthlyReadingCalendarCard(
                                             text = formatCompactDuration(dayAgg.secondsRead),
                                             color = if (colors.isDark) Color(0xFFDCE9FF) else accentColor,
                                             fontSize = 11.sp,
-                                            lineHeight = 14.sp,
+                                            lineHeight = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -1082,7 +1084,7 @@ private fun MonthlyReadingCalendarCard(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (colors.isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.035f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -1123,7 +1125,7 @@ private fun MonthlyReadingCalendarCard(
                                 )
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1202,7 +1204,7 @@ private fun DailyDurationBarChartCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -1403,7 +1405,7 @@ private fun CumulativeDurationChartCard(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1463,7 +1465,7 @@ private fun CumulativeWordsChartCard(
             .background(cardBg)
             .border(0.7.dp, cardBorder, shape)
             .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1472,7 +1474,7 @@ private fun CumulativeWordsChartCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -1781,7 +1783,7 @@ private fun StatsRecordsListSection(
         dailyBookReadings.groupBy { it.dateKey }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Card 1: Per-book duration ranking
         Column(
             modifier = Modifier
@@ -1837,7 +1839,7 @@ private fun StatsRecordsListSection(
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1910,7 +1912,7 @@ private fun StatsRecordsListSection(
                 .background(cardBg)
                 .border(0.7.dp, cardBorder, shape)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = "近期每日记录",

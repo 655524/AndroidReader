@@ -2,6 +2,7 @@ package com.sakana.reader.ui.components
 
 import android.graphics.RenderEffect
 import android.os.Build
+import androidx.activity.compose.BackHandler
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -29,9 +30,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -128,7 +130,6 @@ import androidx.compose.ui.util.lerp
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.tan
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropEffectScope
@@ -190,7 +191,7 @@ fun rememberApplePressScale(
 fun LiquidGlassSurface(
     backdrop: Backdrop?,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(ReaderTheme.radii.xl),
+    shape: Shape = RoundedCornerShape(24.dp),
     blurRadius: Dp = 6.dp,
     refractionHeight: Dp = 14.dp,
     refractionAmount: Dp = 24.dp,
@@ -202,27 +203,26 @@ fun LiquidGlassSurface(
     highlightAngle: Float = 45f,
     elevation: Dp = 14.dp,
     interactionSource: MutableInteractionSource? = null,
-    clickRole: Role? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = ReaderTheme.colors
     val a11y = ReaderTheme.accessibility
     val effectiveBackdrop = if (a11y.reduceTransparency) null else backdrop
-    val resolvedInteractionSource = interactionSource ?: if (onClick != null) remember { MutableInteractionSource() } else null
-    @Suppress("NAME_SHADOWING")
-    val interactionSource = resolvedInteractionSource
-    val isPressed = if (interactionSource != null) {
-        interactionSource.collectIsPressedAsState().value
+    val clampedClearDimming = if (crystalClear) clearDimmingAlpha.coerceIn(0f, 0.85f) else 0f
+    val internalInteractionSource = remember { MutableInteractionSource() }
+    val activeInteractionSource = interactionSource ?: if (onClick != null) internalInteractionSource else null
+    val isPressed = if (activeInteractionSource != null) {
+        activeInteractionSource.collectIsPressedAsState().value
     } else {
         false
     }
-    val pressScaleState = if (interactionSource != null) {
-        rememberApplePressScaleState(interactionSource, pressedScale = 0.945f)
+    val pressScaleState = if (activeInteractionSource != null) {
+        rememberApplePressScaleState(activeInteractionSource, pressedScale = 0.945f)
     } else {
         null
     }
-    val pressGlowState = if (interactionSource != null) {
+    val pressGlowState = if (activeInteractionSource != null) {
         animateFloatAsState(
             targetValue = if (isPressed) 1f else 0f,
             animationSpec = if (isPressed) {
@@ -244,17 +244,16 @@ fun LiquidGlassSurface(
     } else {
         Modifier
     }
-    val clickModifier = if (onClick != null && interactionSource != null) {
+    val clickModifier = if (onClick != null && activeInteractionSource != null) {
         Modifier.clickable(
-            interactionSource = interactionSource,
+            interactionSource = activeInteractionSource,
             indication = null,
-            role = clickRole ?: Role.Button,
+            role = Role.Button,
             onClick = onClick
         )
     } else {
         Modifier
     }
-    val clampedClearDimming = if (crystalClear) clearDimmingAlpha.coerceIn(0f, 0.85f) else 0f
 
     if (effectiveBackdrop != null) {
         val isLightCrystal = !colors.isDark && crystalClear
@@ -297,8 +296,11 @@ fun LiquidGlassSurface(
                 )
             }
         }
-        val crispBorder = remember(colors.isDark, crystalClear, strongTint) {
-            if (colors.isDark) {
+        val crispBorder = remember(colors.isDark, crystalClear, strongTint, a11y.highContrast) {
+            if (a11y.highContrast) {
+                val hcStroke = if (colors.isDark) Color.White.copy(alpha = 0.56f) else Color.Black.copy(alpha = 0.42f)
+                Brush.verticalGradient(listOf(hcStroke, hcStroke))
+            } else if (colors.isDark) {
                 Brush.linearGradient(
                     listOf(
                         Color.White.copy(alpha = if (crystalClear) 0.17f else 0.14f),
@@ -424,10 +426,10 @@ fun LiquidGlassSurface(
                 }
             },
             onDrawSurface = {
-                drawRect(surfaceTint)
-                if (clampedClearDimming > 0.001f) {
+                if (clampedClearDimming > 0f) {
                     drawRect(Color.Black.copy(alpha = clampedClearDimming))
                 }
+                drawRect(surfaceTint)
                 drawRect(topCausticSheen)
                 val glow = pressGlowState?.value ?: 0f
                 if (glow > 0.005f) {
@@ -455,10 +457,18 @@ fun LiquidGlassSurface(
             content = content
         )
     } else {
-        val tintColor = if (strongTint) colors.glassTintStrong else colors.glassTint
+        val tintColor = when {
+            a11y.reduceTransparency && colors.isDark -> Color(0xF21C1C20)
+            a11y.reduceTransparency -> Color(0xF5F5F7FF)
+            strongTint -> colors.glassTintStrong
+            else -> colors.glassTint
+        }
         val isLightFallbackCircle = !colors.isDark && shape == CircleShape
-        val borderBrush = remember(colors.isDark, isLightFallbackCircle) {
-            if (colors.isDark) {
+        val borderBrush = remember(colors.isDark, isLightFallbackCircle, a11y.highContrast) {
+            if (a11y.highContrast) {
+                val hcStroke = if (colors.isDark) Color.White.copy(alpha = 0.56f) else Color.Black.copy(alpha = 0.42f)
+                Brush.verticalGradient(listOf(hcStroke, hcStroke))
+            } else if (colors.isDark) {
                 Brush.linearGradient(
                     colors = listOf(
                         Color.White.copy(alpha = 0.16f),
@@ -530,19 +540,8 @@ fun LiquidGlassSurface(
                     }
                 )
                 .clip(shape)
-                .background(
-                    when {
-                        a11y.reduceTransparency && colors.isDark -> Color(0xF21C1C20)
-                        a11y.reduceTransparency -> Color(0xF5F5F7FF)
-                        else -> tintColor
-                    }
-                )
-                .then(
-                    if (clampedClearDimming > 0.001f) Modifier.background(Color.Black.copy(alpha = clampedClearDimming)) else Modifier
-                )
-                .then(
-                    if (!a11y.reduceTransparency) Modifier.background(innerSheen) else Modifier
-                )
+                .background(tintColor)
+                .then(if (!a11y.reduceTransparency) Modifier.background(innerSheen) else Modifier)
                 .then(
                     if (pressGlowState != null) {
                         Modifier.drawBehind {
@@ -571,7 +570,8 @@ fun LiquidGlassSurface(
 }
 
 /**
- * Circular Liquid Glass icon button with true spherical lens refraction & tactile press illumination.
+ * Circular Liquid Glass icon button with true spherical lens refraction, tactile press
+ * illumination, and minimum [minTouchTarget] hit area (`48.dp` by default for Android accessibility).
  */
 @Composable
 fun LiquidGlassCircleButton(
@@ -580,7 +580,7 @@ fun LiquidGlassCircleButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
+    size: Dp = 42.dp,
     iconSize: Dp = ReaderTheme.spacing.iconMd,
     minTouchTarget: Dp = ReaderTheme.spacing.minTouchTarget,
     crystalClear: Boolean = false,
@@ -784,15 +784,16 @@ fun LiquidGlassBottomNavBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     darkUnderlayOverlap: Float = 0f,
+    maxWidth: Dp = ReaderTheme.layout.navBarMaxWidth,
     modifier: Modifier = Modifier,
 ) {
     val colors = ReaderTheme.colors
     val spacing = ReaderTheme.spacing
     val typography = ReaderTheme.typography
     val a11y = ReaderTheme.accessibility
-    val layoutMetrics = ReaderTheme.layout
     val density = LocalDensity.current
-    val cappedLabelDensity = remember(density) {
+    // Cap tab label font scaling at 1.25x per Apple HIG guidance for persistent compact tab chrome
+    val cappedLabelDensity = remember(density.density, density.fontScale) {
         Density(density = density.density, fontScale = density.fontScale.coerceAtMost(1.25f))
     }
     val haptic = LocalHapticFeedback.current
@@ -887,12 +888,12 @@ fun LiquidGlassBottomNavBar(
         )
     }
 
-    val navHorizontalPad = if (items.size >= 4) 18.dp else 36.dp
+    val navHorizontalPad = if (items.size >= 4) spacing.space200 else spacing.space400
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = navHorizontalPad, vertical = 16.dp),
+            .padding(horizontal = navHorizontalPad, vertical = spacing.space150),
         contentAlignment = Alignment.Center
     ) {
         // Dual-layer optical architecture matching iOS 26 Liquid Glass Tab Bar:
@@ -915,13 +916,19 @@ fun LiquidGlassBottomNavBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = layoutMetrics.navBarMaxWidth)
+                .widthIn(max = maxWidth)
                 .height(spacing.space800),
             contentAlignment = Alignment.Center
         ) {
             if (a11y.reduceTransparency) {
                 val solidDockBg = if (colors.isDark) Color(0xF51C1C20) else Color(0xF8F5F5F7)
-                val solidDockBorder = if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.18f)
+                val solidDockBorder = if (a11y.highContrast) {
+                    if (colors.isDark) Color.White.copy(alpha = 0.56f) else Color.Black.copy(alpha = 0.42f)
+                } else if (colors.isDark) {
+                    Color.White.copy(alpha = 0.24f)
+                } else {
+                    Color.Black.copy(alpha = 0.18f)
+                }
                 val solidActiveBg = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
                 Box(
                     modifier = Modifier
@@ -942,23 +949,25 @@ fun LiquidGlassBottomNavBar(
                         items.forEachIndexed { index, item ->
                             val isSelected = index == selectedIndex
                             val tint = if (isSelected) colors.accentBlue else if (colors.isDark) colors.labelSecondary else colors.labelPrimary
+                            val tabInteraction = remember { MutableInteractionSource() }
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .clip(CircleShape)
                                     .then(if (isSelected) Modifier.background(solidActiveBg) else Modifier)
-                                    .semantics(mergeDescendants = true) {
-                                        role = Role.Tab
-                                        selected = isSelected
-                                        onClick(label = item.label) {
+                                    .selectable(
+                                        selected = isSelected,
+                                        interactionSource = tabInteraction,
+                                        indication = null,
+                                        role = Role.Tab,
+                                        onClick = {
                                             if (index != latestSelected) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 latestOnSelect(index)
                                             }
-                                            true
-                                        }
-                                    }
+                                        },
+                                    )
                                     .padding(horizontal = spacing.space050),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -1074,10 +1083,13 @@ fun LiquidGlassBottomNavBar(
                     .drawWithContent {
                         drawContent()
                         val p = pressProgressState.value
-                        val strokePx = lerp(0.85f, 1.05f, p).dp.toPx()
+                        val strokePx = if (a11y.highContrast) 1.2.dp.toPx() else lerp(0.85f, 1.05f, p).dp.toPx()
                         val half = strokePx * 0.5f
                         val r = (size.height * 0.5f - half).coerceAtLeast(0f)
-                        val rimBrush = if (colors.isDark) {
+                        val rimBrush = if (a11y.highContrast) {
+                            val hcStroke = if (colors.isDark) Color.White.copy(alpha = 0.56f) else Color.Black.copy(alpha = 0.42f)
+                            Brush.verticalGradient(listOf(hcStroke, hcStroke))
+                        } else if (colors.isDark) {
                             Brush.verticalGradient(
                                 0.00f to Color.White.copy(alpha = lerp(0.32f, 0.42f, p)),
                                 0.45f to Color.White.copy(alpha = lerp(0.10f, 0.16f, p)),
@@ -1101,6 +1113,7 @@ fun LiquidGlassBottomNavBar(
             )
 
             // Layer 2: Resting unselected tab icons & labels (visible outside the sliding glass oval)
+            // Also hosts TalkBack tab semantics while Layer 3 offscreen icons are hidden from accessibility.
             val restInkColor = if (colors.isDark) colors.labelSecondary else Color(0xFF141418)
             CompositionLocalProvider(LocalDensity provides cappedLabelDensity) {
                 Row(
@@ -1126,7 +1139,8 @@ fun LiquidGlassBottomNavBar(
                                         }
                                         true
                                     }
-                                },
+                                }
+                                .padding(horizontal = spacing.space050),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -1139,11 +1153,10 @@ fun LiquidGlassBottomNavBar(
                             Spacer(modifier = Modifier.height(spacing.space025))
                             Text(
                                 text = item.label,
-                                style = typography.caption2,
+                                style = typography.caption2.copy(fontWeight = FontWeight.Medium),
                                 color = restInkColor,
-                                fontWeight = FontWeight.Medium,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -1151,7 +1164,7 @@ fun LiquidGlassBottomNavBar(
             }
 
             // Layer 3: Offscreen-only Accent Blue active tab icons & labels (alpha=0.001f keeps draw pass alive
-            // while rendering 0/255 on screen; clearAndSetSemantics isolates it from TalkBack!)
+            // while rendering 0/255 on screen; layerBackdrop captures at full 1.0f opacity for the glass lens!)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1181,7 +1194,8 @@ fun LiquidGlassBottomNavBar(
                                         val s = itemScaleState.value
                                         scaleX = s
                                         scaleY = s
-                                    },
+                                    }
+                                    .padding(horizontal = spacing.space050),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
@@ -1197,7 +1211,7 @@ fun LiquidGlassBottomNavBar(
                                     style = typography.caption2Emphasized,
                                     color = colors.accentBlue,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -1495,6 +1509,7 @@ fun AppleSlimSlider(
 ) {
     val colors = ReaderTheme.colors
     val spacing = ReaderTheme.spacing
+    val a11y = ReaderTheme.accessibility
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val clamped = value.coerceIn(0f, 1f)
@@ -1680,9 +1695,9 @@ fun AppleSlimSlider(
                     val topY = (size.height - hPx) * 0.5f
                     val cr = CornerRadius(hPx * 0.5f, hPx * 0.5f)
                     val bgColor = if (colors.isDark) {
-                        Color.White.copy(alpha = lerp(0.18f, 0.24f, p))
+                        Color.White.copy(alpha = if (a11y.highContrast) 0.34f else lerp(0.18f, 0.24f, p))
                     } else {
-                        Color.Black.copy(alpha = lerp(0.12f, 0.16f, p))
+                        Color.Black.copy(alpha = if (a11y.highContrast) 0.24f else lerp(0.12f, 0.16f, p))
                     }
                     drawRoundRect(color = bgColor, topLeft = Offset(0f, topY), size = Size(size.width, hPx), cornerRadius = cr)
                     val fillW = (size.width * displayValue.coerceAtLeast(0.006f)).coerceAtMost(size.width)
@@ -1743,7 +1758,11 @@ fun AppleSlimSlider(
                         }
                     )
                     val outline = CircleShape.createOutline(size, layoutDirection, this)
-                    drawOutline(outline = outline, brush = rimBrush, style = Stroke(width = lerp(0.7f, 1.25f, p).dp.toPx()))
+                    drawOutline(
+                        outline = outline,
+                        brush = rimBrush,
+                        style = Stroke(width = (if (a11y.highContrast) 1.2f else lerp(0.7f, 1.25f, p)).dp.toPx())
+                    )
                 }
         )
     }
@@ -1771,13 +1790,13 @@ fun LiquidGlassSegmentedControl(
     val spacing = ReaderTheme.spacing
     val a11y = ReaderTheme.accessibility
     val density = LocalDensity.current
-    val dynamicItemHeight = maxOf(itemHeight, (fontSizeSp * density.fontScale * 1.6f).dp + spacing.space150)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val count = items.size.coerceAtLeast(1)
     val safeSelected = selectedIndex.coerceIn(0, count - 1)
     val latestSelected by rememberUpdatedState(safeSelected)
     val latestOnSelect by rememberUpdatedState(onSelect)
+    val dynamicItemHeight = maxOf(itemHeight, (fontSizeSp * density.fontScale * 1.6f).dp + spacing.space150)
 
     var isPressedOrDragging by remember { mutableStateOf(false) }
     var previewIndex by remember(safeSelected) { mutableIntStateOf(safeSelected) }
@@ -1820,11 +1839,21 @@ fun LiquidGlassSegmentedControl(
     )
 
     val trackShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
-    val pillShape = remember(cornerRadius) { RoundedCornerShape((cornerRadius - 2.5.dp).coerceAtLeast(8.dp)) }
-    val trackBg = if (colors.isDark) Color.White.copy(alpha = 0.085f) else Color.Black.copy(alpha = 0.065f)
-    val trackBorder = if (colors.isDark) Color.White.copy(alpha = 0.075f) else Color.Black.copy(alpha = 0.14f)
+    val pillShape = remember(cornerRadius) { RoundedCornerShape((cornerRadius - 4.dp).coerceAtLeast(8.dp)) }
+    val trackBg = if (colors.isDark) {
+        Color.White.copy(alpha = if (a11y.reduceTransparency) 0.14f else 0.085f)
+    } else {
+        Color.Black.copy(alpha = if (a11y.reduceTransparency) 0.09f else 0.065f)
+    }
+    val trackBorder = if (a11y.highContrast) {
+        if (colors.isDark) Color.White.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.36f)
+    } else if (colors.isDark) {
+        Color.White.copy(alpha = 0.075f)
+    } else {
+        Color.Black.copy(alpha = 0.14f)
+    }
 
-    // Outer Box enforces >= 48dp minimum touch target and stays UNCLIPPED so the glass pill overflows when dragged
+    // Outer Box guarantees >= 48dp minimum touch target and stays UNCLIPPED so the glass pill overflows when dragged!
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1837,20 +1866,20 @@ fun LiquidGlassSegmentedControl(
                 .height(dynamicItemHeight + spacing.space100),
             contentAlignment = Alignment.Center
         ) {
-        // Recessed translucent track background
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(trackShape)
-                .background(trackBg)
-                .border(if (a11y.highContrast) 1.dp else 0.65.dp, trackBorder, trackShape)
-        )
+            // Recessed translucent track background
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(trackShape)
+                    .background(trackBg)
+                    .border(if (a11y.highContrast) 1.dp else 0.65.dp, trackBorder, trackShape)
+            )
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(spacing.space050)
-        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(spacing.space050)
+            ) {
             val itemWidthDp = maxWidth / count
             val totalWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
             val itemWidthPx = totalWidthPx / count
@@ -2054,18 +2083,19 @@ fun LiquidGlassSegmentedControl(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     items.forEachIndexed { idx, label ->
-                        val isSegSelected = idx == previewIndex
+                        val selected = idx == previewIndex
+                        val isCommittedSelected = idx == safeSelected
                         val textColor by animateColorAsState(
                             targetValue = when {
-                                isSegSelected && accentPill -> colors.onAccent
-                                isSegSelected -> colors.labelPrimary
+                                selected && accentPill -> colors.onAccent
+                                selected -> colors.labelPrimary
                                 else -> colors.labelSecondary
                             },
                             animationSpec = tween(160),
                             label = "seg_text_color"
                         )
                         val labelScaleState = animateFloatAsState(
-                            targetValue = if (isSegSelected && isPressedOrDragging) 1.06f else 1.0f,
+                            targetValue = if (selected && isPressedOrDragging) 1.06f else 1.0f,
                             animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
                             label = "seg_label_scale"
                         )
@@ -2075,7 +2105,7 @@ fun LiquidGlassSegmentedControl(
                                 .fillMaxHeight()
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Tab
-                                    selected = idx == safeSelected
+                                    this.selected = isCommittedSelected
                                     onClick(label = label) {
                                         if (idx != latestSelected) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2088,14 +2118,15 @@ fun LiquidGlassSegmentedControl(
                                     val s = labelScaleState.value
                                     scaleX = s
                                     scaleY = s
-                                },
+                                }
+                                .padding(horizontal = spacing.space050),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = label,
                                 color = textColor,
                                 fontSize = fontSizeSp.sp,
-                                fontWeight = if (isSegSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -2133,45 +2164,44 @@ fun TopProgressiveBlurEdge(
             .height(totalHeight)
     ) {
         if (!a11y.reduceTransparency) {
-        // Band 1: Full height gentle blur (7dp) fading smoothly to zero before static header titles
-        ProgressiveBlurBand(
-            backdrop = backdrop,
-            blurRadius = 7.dp,
-            height = totalHeight,
-            maskStops = arrayOf(
-                0.00f to Color.Black,
-                0.50f to Color.Black,
-                0.76f to Color.Black.copy(alpha = 0.48f),
-                1.00f to Color.Transparent,
+            // Band 1: Full height gentle blur (7dp) fading smoothly to zero before static header titles
+            ProgressiveBlurBand(
+                backdrop = backdrop,
+                blurRadius = 7.dp,
+                height = totalHeight,
+                maskStops = arrayOf(
+                    0.00f to Color.Black,
+                    0.50f to Color.Black,
+                    0.76f to Color.Black.copy(alpha = 0.48f),
+                    1.00f to Color.Transparent,
+                )
             )
-        )
 
-        // Band 2: Upper 82% medium creamy blur (15dp) fading smoothly
-        ProgressiveBlurBand(
-            backdrop = backdrop,
-            blurRadius = 15.dp,
-            height = totalHeight * 0.82f,
-            maskStops = arrayOf(
-                0.00f to Color.Black,
-                0.46f to Color.Black,
-                0.74f to Color.Black.copy(alpha = 0.42f),
-                1.00f to Color.Transparent,
+            // Band 2: Upper 82% medium creamy blur (15dp) fading smoothly
+            ProgressiveBlurBand(
+                backdrop = backdrop,
+                blurRadius = 15.dp,
+                height = totalHeight * 0.82f,
+                maskStops = arrayOf(
+                    0.00f to Color.Black,
+                    0.46f to Color.Black,
+                    0.74f to Color.Black.copy(alpha = 0.42f),
+                    1.00f to Color.Transparent,
+                )
             )
-        )
 
-        // Band 3: Status-bar zone dense blur (24dp) melting seamlessly into band 2
-        ProgressiveBlurBand(
-            backdrop = backdrop,
-            blurRadius = 24.dp,
-            height = totalHeight * 0.64f,
-            maskStops = arrayOf(
-                0.00f to Color.Black,
-                0.48f to Color.Black,
-                0.78f to Color.Black.copy(alpha = 0.32f),
-                1.00f to Color.Transparent,
+            // Band 3: Status-bar zone dense blur (24dp) melting seamlessly into band 2
+            ProgressiveBlurBand(
+                backdrop = backdrop,
+                blurRadius = 24.dp,
+                height = totalHeight * 0.64f,
+                maskStops = arrayOf(
+                    0.00f to Color.Black,
+                    0.48f to Color.Black,
+                    0.78f to Color.Black.copy(alpha = 0.32f),
+                    1.00f to Color.Transparent,
+                )
             )
-        )
-
         }
 
         // Subtle atmospheric top tint keeping status bar clock & icons crisp on any book cover
@@ -2250,6 +2280,8 @@ fun LiquidGlassMorphCard(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = ReaderTheme.colors
+    val a11y = ReaderTheme.accessibility
+    val effectiveBackdrop = if (a11y.reduceTransparency) null else backdrop
     val isLightOrb = !colors.isDark && shape == CircleShape
     val surfaceTint = remember(colors.isDark, darkSurfaceAlpha, lightSurfaceAlpha, isLightOrb) {
         when {
@@ -2277,8 +2309,11 @@ fun LiquidGlassMorphCard(
             )
         }
     }
-    val rimBrush = remember(colors.isDark, isLightOrb) {
-        if (colors.isDark) {
+    val rimBrush = remember(colors.isDark, isLightOrb, a11y.highContrast) {
+        if (a11y.highContrast) {
+            val hcStroke = if (colors.isDark) Color.White.copy(alpha = 0.56f) else Color.Black.copy(alpha = 0.42f)
+            Brush.verticalGradient(listOf(hcStroke, hcStroke))
+        } else if (colors.isDark) {
             Brush.linearGradient(
                 listOf(
                     Color.White.copy(alpha = 0.16f),
@@ -2308,10 +2343,10 @@ fun LiquidGlassMorphCard(
         }
     }
 
-    val glassModifier = if (backdrop != null) {
+    val glassModifier = if (effectiveBackdrop != null) {
         Modifier
             .drawBackdrop(
-                backdrop = backdrop,
+                backdrop = effectiveBackdrop,
                 shape = { shape },
                 effects = {
                     vibrancy()
@@ -2383,6 +2418,7 @@ fun LiquidGlassMorphCard(
             .clip(shape)
             .border(
                 width = when {
+                    a11y.highContrast -> 1.2.dp
                     isLightOrb -> 0.85.dp
                     !colors.isDark -> 0.85.dp
                     else -> 0.55.dp
@@ -2396,14 +2432,17 @@ fun LiquidGlassMorphCard(
             .clip(shape)
             .background(
                 when {
+                    a11y.reduceTransparency && colors.isDark -> Color(0xF51C1C20)
+                    a11y.reduceTransparency -> Color(0xF5F5F5F7)
                     colors.isDark -> Color(0xE818181C)
                     isLightOrb -> Color(0xDCFDFDFF)
                     else -> Color(0xF0F8F8FC)
                 }
             )
-            .background(topCausticSheen)
+            .then(if (!a11y.reduceTransparency) Modifier.background(topCausticSheen) else Modifier)
             .border(
                 width = when {
+                    a11y.highContrast -> 1.2.dp
                     isLightOrb -> 0.85.dp
                     !colors.isDark -> 0.85.dp
                     else -> 0.55.dp
@@ -2677,6 +2716,8 @@ internal fun LiquidGlassDynamicMorphCard(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = ReaderTheme.colors
+    val a11y = ReaderTheme.accessibility
+    val effectiveBackdrop = if (a11y.reduceTransparency) null else backdrop
     val isDark = colors.isDark
     val density = LocalDensity.current
     val surfaceBaseColor = remember(isDark, isLightOrb) {
@@ -2719,8 +2760,11 @@ internal fun LiquidGlassDynamicMorphCard(
             end = Offset.Infinite,
         )
     }
-    val rimBrush = remember(isDark, isLightOrb) {
-        if (isDark) {
+    val rimBrush = remember(isDark, isLightOrb, a11y.highContrast) {
+        if (a11y.highContrast) {
+            val hcStroke = if (isDark) Color.White.copy(alpha = 0.56f) else Color.Black.copy(alpha = 0.42f)
+            Brush.verticalGradient(listOf(hcStroke, hcStroke))
+        } else if (isDark) {
             Brush.linearGradient(
                 0.00f to Color.White.copy(alpha = 0.28f),
                 0.30f to Color.White.copy(alpha = 0.08f),
@@ -2747,14 +2791,18 @@ internal fun LiquidGlassDynamicMorphCard(
             )
         }
     }
-    val borderWidthDp = if (isLightOrb || !isDark) 0.85.dp else 0.55.dp
+    val borderWidthDp = when {
+        a11y.highContrast -> 1.2.dp
+        isLightOrb || !isDark -> 0.85.dp
+        else -> 0.55.dp
+    }
     val rimStrokePx = with(density) { borderWidthDp.toPx() }
     val rimStroke = remember(rimStrokePx) { Stroke(width = rimStrokePx) }
     val activeBlurDp = if (isActivelyMorphing) minOf(blurRadius, 7.5.dp) else blurRadius
 
-    val glassModifier = if (backdrop != null) {
+    val glassModifier = if (effectiveBackdrop != null) {
         Modifier.drawBackdrop(
-            backdrop = backdrop,
+            backdrop = effectiveBackdrop,
             shape = {
                 shapeProvider()
             },
@@ -2861,6 +2909,8 @@ internal fun LiquidGlassDynamicMorphCard(
         )
     } else {
         val fallbackBg = when {
+            a11y.reduceTransparency && isDark -> Color(0xF51C1C20)
+            a11y.reduceTransparency -> Color(0xF5F5F5F7)
             isDark -> Color(0xE818181C)
             isLightOrb -> Color(0xDCFDFDFF)
             else -> Color(0xF0F8F8FC)
@@ -2873,7 +2923,9 @@ internal fun LiquidGlassDynamicMorphCard(
             }
             .drawBehind {
                 drawRect(fallbackBg)
-                drawRect(topCausticSheen)
+                if (!a11y.reduceTransparency) {
+                    drawRect(topCausticSheen)
+                }
                 val shape = shapeProvider()
                 if (shape is CornerBasedShape) {
                     val half = rimStrokePx * 0.5f
@@ -2970,15 +3022,19 @@ fun LiquidGlassAnchoredMorphPopover(
     preferHorizontalCenter: Boolean = false,
     preferVerticalCenter: Boolean = false,
     dismissOnOutsideTap: Boolean = true,
+    dismissOnBackPress: Boolean = true,
     scrimAlphaBoost: Boolean = false,
     triggerStyle: MorphTriggerStyle = MorphTriggerStyle.CircleGlass,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = ReaderTheme.colors
     val spacing = ReaderTheme.spacing
-    val layoutMetrics = ReaderTheme.layout
     val density = LocalDensity.current
     val keyboardController = LocalSoftwareKeyboardController.current
+
+    BackHandler(enabled = visible && dismissOnBackPress) {
+        onDismiss()
+    }
 
     var latchedAnchor by remember { mutableStateOf(anchorBounds) }
     var lastOpenedAnchor by remember { mutableStateOf<AnchorBoundsPx?>(null) }
@@ -3044,9 +3100,7 @@ fun LiquidGlassAnchoredMorphPopover(
 
     if (!keepMounted) return
 
-    val liveStatusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val stableStatusTop = LocalStableStatusBarTop.current
-    val statusBarTopPx = with(density) { maxOf(liveStatusTop, stableStatusTop).toPx() }
+    val statusBarTopPx = with(density) { WindowInsets.statusBars.asPaddingValues().calculateTopPadding().toPx() }
     val navBarBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
     val imeBottomPx = with(density) { WindowInsets.ime.asPaddingValues().calculateBottomPadding().toPx() }
     val scrimMaxAlpha = when {
@@ -3060,7 +3114,6 @@ fun LiquidGlassAnchoredMorphPopover(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .semantics { isTraversalGroup = true }
             .onGloballyPositioned { coords ->
                 val p = coords.positionInRoot()
                 hostOriginX = p.x
@@ -3069,7 +3122,7 @@ fun LiquidGlassAnchoredMorphPopover(
     ) {
         val rootWPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val rootHPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-        val edgePadPx = with(density) { layoutMetrics.margin.toPx() }
+        val edgePadPx = with(density) { spacing.space150.toPx() }
         val topSafePx = statusBarTopPx + with(density) { spacing.space100.toPx() }
         val bottomSafePx = max(navBarBottomPx, imeBottomPx) + with(density) { spacing.space200.toPx() }
 
@@ -3178,6 +3231,7 @@ fun LiquidGlassAnchoredMorphPopover(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .clearAndSetSemantics {}
                 .drawBehind {
                     if (scrimMaxAlpha > 0f) {
                         val a = scrimMaxAlpha * progressAnim.value.coerceIn(0f, 1f)
@@ -3364,6 +3418,7 @@ fun LiquidGlassAnchoredMorphPopover(
                         placeable.place(bLeft.roundToInt(), bTop.roundToInt())
                     }
                 }
+                .semantics { isTraversalGroup = true }
                 .clickable(
                     enabled = visible,
                     interactionSource = cardNoOpInteraction,

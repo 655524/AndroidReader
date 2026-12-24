@@ -27,10 +27,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -44,8 +47,10 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.LayersClear
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Remove
@@ -90,6 +95,10 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,6 +143,9 @@ fun HomeScreen(
     isSettingsExpanded: Boolean = false,
 ) {
     val colors = ReaderTheme.colors
+    val spacing = ReaderTheme.spacing
+    val typography = ReaderTheme.typography
+    val layout = ReaderTheme.layout
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -206,21 +218,21 @@ fun HomeScreen(
             ) {
                 Row(
                     modifier = Modifier
+                        .widthIn(max = layout.maxContentWidth)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .align(Alignment.CenterHorizontally)
+                        .padding(horizontal = layout.margin, vertical = spacing.space150),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
                         text = "主页",
                         color = colors.labelPrimary,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.8).sp
+                        style = typography.largeTitleEmphasized,
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(spacing.space100)
                     ) {
                         MiniReadingGoalRing(
                             todayMinutes = stats.todaySeconds / 60,
@@ -236,7 +248,7 @@ fun HomeScreen(
                             contentDescription = "应用设置",
                             onClick = { onOpenSettingsClick(settingsAnchor) },
                             size = 40.dp,
-                            iconSize = 20.dp,
+                            iconSize = spacing.iconMd,
                             modifier = Modifier
                                 .morphTriggerVisibility(isSettingsExpanded, MorphIconMotion.PillPress)
                                 .onGloballyPositioned { coords ->
@@ -252,35 +264,41 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(spacing.space100))
 
-                Text(
-                    text = "继续阅读",
-                    color = colors.labelPrimary,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (continueBooks.isEmpty()) {
-                    EmptyHomeImportCard(
-                        onImportBooks = onImportBooksClick,
-                        onImportGuide = onImportGuideClick,
-                        modifier = Modifier.padding(horizontal = 20.dp)
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = layout.maxContentWidth)
+                        .fillMaxWidth()
+                        .align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        text = "继续阅读",
+                        color = colors.labelPrimary,
+                        style = typography.title2Emphasized,
+                        modifier = Modifier.padding(horizontal = layout.margin)
                     )
-                } else {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(continueBooks, key = { it.id }) { book ->
-                            ContinueReadingCard(
-                                book = book,
-                                onClick = { onOpenBook(book) },
-                                onMoreClick = { origin -> onBookMoreClick(book, origin) },
-                                modifier = Modifier.animateItem(),
-                            )
+                    Spacer(modifier = Modifier.height(spacing.space150))
+
+                    if (continueBooks.isEmpty()) {
+                        EmptyHomeImportCard(
+                            onImportBooks = onImportBooksClick,
+                            onImportGuide = onImportGuideClick,
+                            modifier = Modifier.padding(horizontal = layout.margin)
+                        )
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = layout.margin),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.space150)
+                        ) {
+                            items(continueBooks, key = { it.id }) { book ->
+                                ContinueReadingCard(
+                                    book = book,
+                                    onClick = { onOpenBook(book) },
+                                    onMoreClick = { origin -> onBookMoreClick(book, origin) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
                         }
                     }
                 }
@@ -293,51 +311,58 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(previouslyReadBandBg)
-                    .padding(top = 20.dp, bottom = 24.dp)
+                    .padding(top = spacing.space200, bottom = spacing.space300)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
+                        .widthIn(max = layout.maxContentWidth)
                         .fillMaxWidth()
-                        .clickable(onClick = onGoToLibrary)
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .align(Alignment.CenterHorizontally)
                 ) {
-                    Text(
-                        text = "之前读过",
-                        color = colors.labelPrimary,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = colors.labelSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (previouslyReadBooks.isNotEmpty()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = spacing.minTouchTarget)
+                            .clickable(onClick = onGoToLibrary)
+                            .padding(horizontal = layout.margin),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(previouslyReadBooks, key = { "prev_${it.id}" }) { book ->
-                            PreviouslyReadCard(
-                                book = book,
-                                onClick = { onOpenBook(book) },
-                                onMoreClick = { origin -> onBookMoreClick(book, origin) },
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
+                        Text(
+                            text = "之前读过",
+                            color = colors.labelPrimary,
+                            style = typography.title2Emphasized,
+                        )
+                        Spacer(modifier = Modifier.width(spacing.space025))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.labelSecondary,
+                            modifier = Modifier.size(spacing.iconLg)
+                        )
                     }
-                } else {
-                    EmptyPreviouslyReadCard(
-                        onClick = if (books.isEmpty()) onImportBooksClick else onGoToLibrary,
-                        hasAnyBook = books.isNotEmpty(),
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
+                    Spacer(modifier = Modifier.height(spacing.space150))
+
+                    if (previouslyReadBooks.isNotEmpty()) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = layout.margin),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.space150)
+                        ) {
+                            items(previouslyReadBooks, key = { "prev_${it.id}" }) { book ->
+                                PreviouslyReadCard(
+                                    book = book,
+                                    onClick = { onOpenBook(book) },
+                                    onMoreClick = { origin -> onBookMoreClick(book, origin) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
+                    } else {
+                        EmptyPreviouslyReadCard(
+                            onClick = if (books.isEmpty()) onImportBooksClick else onGoToLibrary,
+                            hasAnyBook = books.isNotEmpty(),
+                            modifier = Modifier.padding(horizontal = layout.margin)
+                        )
+                    }
                 }
             }
         }
@@ -349,20 +374,25 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(homePrimarySurface)
-                        .padding(top = 24.dp, bottom = 8.dp)
+                        .padding(top = spacing.space300, bottom = spacing.space100)
                 ) {
-                    Text(
-                        text = "想读清单",
-                        color = colors.labelPrimary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = layout.maxContentWidth)
+                            .fillMaxWidth()
+                            .align(Alignment.CenterHorizontally)
                     ) {
+                        Text(
+                            text = "想读清单",
+                            color = colors.labelPrimary,
+                            style = typography.title3Emphasized,
+                            modifier = Modifier.padding(horizontal = layout.margin)
+                        )
+                        Spacer(modifier = Modifier.height(spacing.space150))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = layout.margin),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.space150)
+                        ) {
                         items(wantToReadBooks, key = { "want_${it.id}" }) { book ->
                             val wantRegistry = LocalBookCoverBoundsRegistry.current
                             var wantCoverBounds by remember { mutableStateOf<BookCoverSnapshotBounds?>(null) }
@@ -404,6 +434,7 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
@@ -474,7 +505,7 @@ fun HomeScreen(
             containerColor = colors.cardSurface,
             title = { Text("连续阅读记录", color = colors.labelPrimary, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "当前连续达标：${stats.currentStreakDays} 天",
                         color = colors.accentBlue,
@@ -514,6 +545,7 @@ private fun MiniReadingGoalRing(
     onClick: () -> Unit,
 ) {
     val colors = ReaderTheme.colors
+    val spacing = ReaderTheme.spacing
     val progress = (todayMinutes.toFloat() / goalMinutes.coerceAtLeast(1)).coerceIn(0f, 1f)
     val animatedRingProgressState = animateFloatAsState(
         targetValue = progress,
@@ -524,50 +556,52 @@ private fun MiniReadingGoalRing(
     val ringScaleState = rememberApplePressScaleState(ringInteraction, pressedScale = 0.92f)
     Box(
         modifier = Modifier
-            .size(40.dp)
-            .graphicsLayer {
-                val s = ringScaleState.value
-                scaleX = s
-                scaleY = s
+            .size(spacing.minTouchTarget)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = "今日已阅读 $todayMinutes 分钟，目标 $goalMinutes 分钟，点击跳转阅读目标"
             }
-            .clip(CircleShape)
-            .background(colors.cardSurface)
             .clickable(interactionSource = ringInteraction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
-            drawArc(
-                color = colors.ringTrack,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
-            )
-            val ringProgress = animatedRingProgressState.value
-            if (ringProgress > 0f) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .graphicsLayer {
+                    val s = ringScaleState.value
+                    scaleX = s
+                    scaleY = s
+                }
+                .clip(CircleShape)
+                .background(colors.cardSurface),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
                 drawArc(
-                    color = colors.accentBlue,
+                    color = colors.ringTrack,
                     startAngle = -90f,
-                    sweepAngle = 360f * ringProgress,
+                    sweepAngle = 360f,
                     useCenter = false,
                     style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
                 )
+                val ringProgress = animatedRingProgressState.value
+                if (ringProgress > 0f) {
+                    drawArc(
+                        color = colors.accentBlue,
+                        startAngle = -90f,
+                        sweepAngle = 360f * ringProgress,
+                        useCenter = false,
+                        style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
             }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = todayMinutes.toString(),
                 color = colors.accentBlue,
-                fontSize = 11.sp,
-                lineHeight = 11.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = goalMinutes.toString(),
-                color = colors.labelSecondary,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 lineHeight = 14.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
     }
@@ -618,13 +652,13 @@ private fun ContinueReadingCard(
                 registry?.pinClickOrigin(book.id, coverBounds)
                 onClick()
             }
-            .padding(start = 16.dp),
+            .padding(start = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BookCoverView(
             book = book,
             modifier = Modifier
-                .padding(vertical = 16.dp)
+                .padding(vertical = 14.dp)
                 .width(62.dp)
                 .aspectRatio(0.68f),
             cornerRadius = 5.dp,
@@ -635,7 +669,7 @@ private fun ContinueReadingCard(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = 16.dp),
+                .padding(vertical = 14.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text(
@@ -742,13 +776,13 @@ private fun PreviouslyReadCard(
                 registry?.pinClickOrigin(book.id, coverBounds)
                 onClick()
             }
-            .padding(start = 12.dp),
+            .padding(start = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         BookCoverView(
             book = book,
             modifier = Modifier
-                .padding(vertical = 12.dp)
+                .padding(vertical = 13.dp)
                 .width(54.dp)
                 .aspectRatio(0.68f),
             cornerRadius = 5.dp,
@@ -759,7 +793,7 @@ private fun PreviouslyReadCard(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = 12.dp)
+                .padding(vertical = 13.dp)
         ) {
             Text(
                 text = book.title,
@@ -847,7 +881,7 @@ private fun EmptyPreviouslyReadCard(
                 cardShape
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -934,13 +968,13 @@ private fun EmptyHomeImportCard(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(colors.accentBlue)
                     .clickable(onClick = onImportBooks)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
                 Text("导入图书", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -949,7 +983,7 @@ private fun EmptyHomeImportCard(
                     .clip(CircleShape)
                     .background(colors.elevatedSurface)
                     .clickable(onClick = onImportGuide)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Text("添加示例指南", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
@@ -970,6 +1004,9 @@ private fun ReadingGoalsSection(
     onDarkButtonBoundsChanged: (topY: Float, bottomY: Float) -> Unit = { _, _ -> },
 ) {
     val colors = ReaderTheme.colors
+    val spacing = ReaderTheme.spacing
+    val typography = ReaderTheme.typography
+    val layout = ReaderTheme.layout
     val targetFraction = (stats.todaySeconds.toFloat() / (stats.dailyGoalMinutes * 60).coerceAtLeast(1)).coerceIn(0f, 1f)
     val animatedSweepState = animateFloatAsState(
         targetValue = targetFraction,
@@ -977,29 +1014,32 @@ private fun ReadingGoalsSection(
         label = "goal_arc_sweep"
     )
 
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
     Column(
         modifier = Modifier
+            .widthIn(max = layout.maxContentWidth)
             .fillMaxWidth()
-            .padding(top = 34.dp, start = 20.dp, end = 20.dp),
+            .padding(top = spacing.space400, start = layout.margin, end = layout.margin),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = "阅读目标",
             color = colors.labelPrimary,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
+            style = typography.title2Emphasized,
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(spacing.space100))
         Text(
             text = "坚持每天阅读，提升你的数据，以激励你读完更多图书。",
             color = colors.labelSecondary,
-            fontSize = 14.sp,
+            style = typography.subhead,
             textAlign = TextAlign.Center,
-            lineHeight = 20.sp,
-            modifier = Modifier.padding(horizontal = 12.dp)
+            modifier = Modifier.padding(horizontal = spacing.space150)
         )
 
-        Spacer(modifier = Modifier.height(22.dp))
+        Spacer(modifier = Modifier.height(spacing.space300))
 
         // Giant Semi-Open Reading Progress Arc (matches Screenshot 1 & 3)
         Box(
@@ -1071,7 +1111,7 @@ private fun ReadingGoalsSection(
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable(onClick = onEditDailyGoal)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -1292,6 +1332,7 @@ private fun ReadingGoalsSection(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -1402,9 +1443,9 @@ private fun GoalNumberPickerDialog(
                     items = presets.map { "$it" },
                     selectedIndex = nearestPresetIdx,
                     onSelect = { idx -> value = presets[idx] },
-                    cornerRadius = 12.dp,
-                    fontSizeSp = 12.5f,
-                    itemHeight = 32.dp,
+                    cornerRadius = ReaderTheme.radii.md,
+                    fontSizeSp = 13f,
+                    itemHeight = 36.dp,
                     accentPill = value in presets,
                 )
                 if (secondaryActionLabel != null && onSecondaryAction != null) {
@@ -1434,11 +1475,15 @@ fun HomeSettingsSheet(
     anchorBounds: AnchorBoundsPx?,
     backdrop: Backdrop?,
     appThemeMode: AppearanceMode,
+    reduceTransparency: Boolean = false,
+    highContrast: Boolean = false,
     readerSettings: ReaderSettings,
     customFonts: List<CustomFontItem>,
     bookSourceCount: Int = 0,
     onDismiss: () -> Unit,
     onChangeAppTheme: (AppearanceMode) -> Unit,
+    onChangeReduceTransparency: (Boolean) -> Unit = {},
+    onChangeHighContrast: (Boolean) -> Unit = {},
     onUpdateReaderSettings: ((ReaderSettings) -> ReaderSettings) -> Unit,
     onOpenTapZoneEditor: (AnchorBoundsPx?) -> Unit,
     onOpenHighlightColorEditor: (AnchorBoundsPx?) -> Unit = {},
@@ -1450,6 +1495,10 @@ fun HomeSettingsSheet(
     onDeleteFont: (CustomFontItem) -> Unit,
 ) {
     val colors = ReaderTheme.colors
+    val spacing = ReaderTheme.spacing
+    val radii = ReaderTheme.radii
+    val typography = ReaderTheme.typography
+    val layout = ReaderTheme.layout
     val glassChipBg = if (colors.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.56f)
     val glassChipBorder = if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f)
     val glassDivider = if (colors.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
@@ -1458,63 +1507,148 @@ fun HomeSettingsSheet(
         visible = visible,
         anchorBounds = anchorBounds,
         backdrop = backdrop,
-        expandedWidth = 330.dp,
-        expandedHeight = (596 + (if (readerSettings.volumeKeyPaging) 52 else 0) + (customFonts.size.coerceAtMost(3) * 44)).coerceAtMost(660).dp,
-        expandedCornerRadius = 28.dp,
+        expandedWidth = minOf(layout.dialogMaxWidth, 344.dp),
+        expandedHeight = (620 + (if (readerSettings.volumeKeyPaging) 56 else 0) + (customFonts.size.coerceAtMost(3) * 48)).coerceAtMost(680).dp,
+        expandedCornerRadius = radii.xxl,
         onDismiss = onDismiss,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(spacing.space200),
+            verticalArrangement = Arrangement.spacedBy(spacing.space150)
         ) {
             Text(
                 text = "偏好与外观",
                 color = colors.labelPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
+                style = typography.title3Emphasized,
             )
 
             // App Theme selector (bidirectionally synced with Reader!)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("应用与阅读外观（全局同步）", color = colors.labelSecondary, fontSize = 13.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.space100)) {
+                Text("应用与阅读外观（全局同步）", color = colors.labelSecondary, style = typography.footnote)
                 LiquidGlassSegmentedControl(
                     items = AppearanceMode.entries.map { it.label },
                     selectedIndex = AppearanceMode.entries.indexOf(appThemeMode).coerceAtLeast(0),
                     onSelect = { idx -> onChangeAppTheme(AppearanceMode.entries[idx]) },
-                    cornerRadius = 12.dp,
-                    fontSizeSp = 11.5f,
+                    cornerRadius = radii.md,
+                    fontSizeSp = 12f,
                     accentPill = true,
                 )
             }
 
+            // Display & Accessibility degradation toggles (ALG-Library v1.2.0 spec)
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.space100)) {
+                Text("显示与无障碍", color = colors.labelSecondary, style = typography.footnote)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = spacing.minTouchTarget)
+                        .clip(RoundedCornerShape(radii.md))
+                        .background(glassChipBg)
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(radii.md))
+                        .toggleable(
+                            value = reduceTransparency,
+                            role = Role.Switch,
+                            onValueChange = onChangeReduceTransparency,
+                        )
+                        .padding(horizontal = spacing.space150, vertical = spacing.space100),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.space100),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LayersClear,
+                            contentDescription = null,
+                            tint = colors.accentBlue,
+                            modifier = Modifier.size(spacing.iconMd)
+                        )
+                        Column {
+                            Text("降低透明度", color = colors.labelPrimary, style = typography.subheadEmphasized)
+                            Text(
+                                text = "关闭实时玻璃折射，切换为高不透明稳固表面",
+                                color = colors.labelSecondary,
+                                style = typography.caption2,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(spacing.space100))
+                    Switch(checked = reduceTransparency, onCheckedChange = null)
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = spacing.minTouchTarget)
+                        .clip(RoundedCornerShape(radii.md))
+                        .background(glassChipBg)
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(radii.md))
+                        .toggleable(
+                            value = highContrast,
+                            role = Role.Switch,
+                            onValueChange = onChangeHighContrast,
+                        )
+                        .padding(horizontal = spacing.space150, vertical = spacing.space100),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.space100),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Contrast,
+                            contentDescription = null,
+                            tint = colors.accentBlue,
+                            modifier = Modifier.size(spacing.iconMd)
+                        )
+                        Column {
+                            Text("增强对比度", color = colors.labelPrimary, style = typography.subheadEmphasized)
+                            Text(
+                                text = "强化文字、分隔线与液态玻璃边框对比度",
+                                color = colors.labelSecondary,
+                                style = typography.caption2,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(spacing.space100))
+                    Switch(checked = highContrast, onCheckedChange = null)
+                }
+            }
+
             HorizontalDivider(color = glassDivider, thickness = 0.6.dp)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.space100), modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .heightIn(min = spacing.minTouchTarget)
+                        .clip(RoundedCornerShape(radii.lg))
                         .background(colors.accentBlue)
                         .clickable(onClick = onImportBooks)
-                        .padding(vertical = 12.dp),
+                        .padding(horizontal = spacing.space150, vertical = spacing.space150),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("导入电子书 / PDF", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("导入电子书 / PDF", color = colors.onAccent, style = typography.subheadEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .heightIn(min = spacing.minTouchTarget)
+                        .clip(RoundedCornerShape(radii.lg))
                         .background(glassChipBg)
-                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(14.dp))
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(radii.lg))
                         .clickable(onClick = onImportGuide)
-                        .padding(vertical = 12.dp),
+                        .padding(horizontal = spacing.space150, vertical = spacing.space150),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("生成全格式样书", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text("生成全格式样书", color = colors.labelPrimary, style = typography.subhead.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -1538,13 +1672,13 @@ fun HomeSettingsSheet(
                             val anchor = tapZoneArrowCoords.toAnchorBoundsPx()
                             onOpenTapZoneEditor(anchor)
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
@@ -1585,24 +1719,31 @@ fun HomeSettingsSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .heightIn(min = spacing.minTouchTarget)
+                        .clip(RoundedCornerShape(radii.md))
                         .background(glassChipBg)
-                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .border(0.7.dp, glassChipBorder, RoundedCornerShape(radii.md))
+                        .toggleable(
+                            value = readerSettings.volumeKeyPaging,
+                            role = Role.Switch,
+                            onValueChange = { c -> onUpdateReaderSettings { it.copy(volumeKeyPaging = c) } },
+                        )
+                        .padding(horizontal = spacing.space150, vertical = spacing.space100),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("音量键翻页", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("音量键翻页", color = colors.labelPrimary, style = typography.subheadEmphasized)
                         Text(
                             text = if (readerSettings.volumeKeyInvert) "音量+ 下一页 · 音量- 上一页" else "音量+ 上一页 · 音量- 下一页",
                             color = colors.labelSecondary,
-                            fontSize = 11.sp
+                            style = typography.caption2,
                         )
                     }
+                    Spacer(modifier = Modifier.width(spacing.space100))
                     Switch(
                         checked = readerSettings.volumeKeyPaging,
-                        onCheckedChange = { c -> onUpdateReaderSettings { it.copy(volumeKeyPaging = c) } }
+                        onCheckedChange = null,
                     )
                 }
 
@@ -1614,17 +1755,24 @@ fun HomeSettingsSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .heightIn(min = spacing.minTouchTarget)
+                            .clip(RoundedCornerShape(radii.md))
                             .background(glassChipBg)
-                            .border(0.7.dp, glassChipBorder, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                            .border(0.7.dp, glassChipBorder, RoundedCornerShape(radii.md))
+                            .toggleable(
+                                value = readerSettings.volumeKeyInvert,
+                                role = Role.Switch,
+                                onValueChange = { c -> onUpdateReaderSettings { it.copy(volumeKeyInvert = c) } },
+                            )
+                            .padding(horizontal = spacing.space150, vertical = spacing.space100),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("反转音量键方向", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("反转音量键方向", color = colors.labelPrimary, style = typography.subheadEmphasized)
+                        Spacer(modifier = Modifier.width(spacing.space100))
                         Switch(
                             checked = readerSettings.volumeKeyInvert,
-                            onCheckedChange = { c -> onUpdateReaderSettings { it.copy(volumeKeyInvert = c) } }
+                            onCheckedChange = null,
                         )
                     }
                 }
@@ -1641,13 +1789,13 @@ fun HomeSettingsSheet(
                             val anchor = highlightArrowCoords.toAnchorBoundsPx()
                             onOpenHighlightColorEditor(anchor)
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
@@ -1697,13 +1845,13 @@ fun HomeSettingsSheet(
                             val anchor = bookSourceArrowCoords.toAnchorBoundsPx()
                             onOpenBookSourceManager(anchor)
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
@@ -1747,13 +1895,13 @@ fun HomeSettingsSheet(
                             val anchor = onboardingArrowCoords.toAnchorBoundsPx()
                             onOpenOnboarding(anchor)
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
@@ -1798,34 +1946,36 @@ fun HomeSettingsSheet(
                     Text("自定义离线字体 (TTF / OTF)", color = colors.labelSecondary, fontSize = 13.sp)
                     Row(
                         modifier = Modifier
+                            .heightIn(min = 36.dp)
                             .clip(CircleShape)
                             .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.24f else 0.14f))
                             .clickable(onClick = onImportFont)
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                            .padding(horizontal = spacing.space150, vertical = spacing.space050),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.FontDownload, null, tint = colors.accentBlueSoftText, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("导入字体", color = colors.accentBlueSoftText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Rounded.FontDownload, null, tint = colors.accentBlueSoftText, modifier = Modifier.size(spacing.iconSm))
+                        Spacer(modifier = Modifier.width(spacing.space050))
+                        Text("导入字体", color = colors.accentBlueSoftText, style = typography.caption1Emphasized)
                     }
                 }
                 if (customFonts.isEmpty()) {
-                    Text("暂未导入外部字体，当前可使用内置衬线/无衬线字体。", color = colors.labelSecondary, fontSize = 12.sp)
+                    Text("暂未导入外部字体，当前可使用内置衬线/无衬线字体。", color = colors.labelSecondary, style = typography.caption1)
                 } else {
                     customFonts.forEach { font ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .heightIn(min = spacing.minTouchTarget)
+                                .clip(RoundedCornerShape(radii.md))
                                 .background(glassChipBg)
-                                .border(0.7.dp, glassChipBorder, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .border(0.7.dp, glassChipBorder, RoundedCornerShape(radii.md))
+                                .padding(start = spacing.space150, end = spacing.space050, top = spacing.space050, bottom = spacing.space050),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(font.name, color = colors.labelPrimary, fontSize = 14.sp)
-                            IconButton(onClick = { onDeleteFont(font) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Rounded.DeleteOutline, "删除字体", tint = colors.destructiveRed, modifier = Modifier.size(18.dp))
+                            Text(font.name, color = colors.labelPrimary, style = typography.subhead, modifier = Modifier.weight(1f))
+                            IconButton(onClick = { onDeleteFont(font) }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Rounded.DeleteOutline, "删除字体", tint = colors.destructiveRed, modifier = Modifier.size(spacing.iconMd))
                             }
                         }
                     }
@@ -1846,7 +1996,7 @@ fun HomeSettingsSheet(
                             val log = runCatching { crashLogFile.readText() }.getOrDefault("")
                             com.sakana.reader.ui.components.sharePlainText(ctx, "图书诊断日志", log)
                         }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("分享最近诊断日志", color = colors.labelSecondary, fontSize = 13.sp)

@@ -172,7 +172,7 @@ fun BookSourceManagerSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
@@ -200,7 +200,7 @@ fun BookSourceManagerSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Close, "关闭", tint = colors.labelSecondary, modifier = Modifier.size(19.dp))
                 }
             }
@@ -258,7 +258,7 @@ fun BookSourceManagerSheet(
                         .background(glassCardBg)
                         .border(0.7.dp, glassCardBorder, RoundedCornerShape(16.dp))
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Text(
                         text = "输入书源 JSON 链接（GitHub Raw / 网盘直链 / 聚合站）",
@@ -271,7 +271,7 @@ fun BookSourceManagerSheet(
                             .clip(RoundedCornerShape(11.dp))
                             .background(colors.cardSurface)
                             .border(0.7.dp, colors.divider, RoundedCornerShape(11.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 11.dp, vertical = 10.dp)
                     ) {
                         if (urlInput.isEmpty()) {
                             Text(
@@ -304,7 +304,7 @@ fun BookSourceManagerSheet(
                                     val pasted = readClipboardText()
                                     if (pasted.isNotEmpty()) urlInput = pasted
                                 }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
                             Text("粘贴剪贴板", color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
@@ -326,7 +326,7 @@ fun BookSourceManagerSheet(
                                         }
                                     }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 16.dp, vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             if (isImporting) {
@@ -355,7 +355,7 @@ fun BookSourceManagerSheet(
                         .background(glassCardBg)
                         .border(0.7.dp, glassCardBorder, RoundedCornerShape(16.dp))
                         .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Text(
                         text = "直接粘贴 Legado 书源 JSON 文本（单条对象或数组均可）",
@@ -369,7 +369,7 @@ fun BookSourceManagerSheet(
                             .clip(RoundedCornerShape(11.dp))
                             .background(colors.cardSurface)
                             .border(0.7.dp, colors.divider, RoundedCornerShape(11.dp))
-                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         if (rawJsonInput.isEmpty()) {
                             Text(
@@ -399,7 +399,7 @@ fun BookSourceManagerSheet(
                                     val pasted = readClipboardText()
                                     if (pasted.isNotEmpty()) rawJsonInput = pasted
                                 }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
                             Text("读取剪贴板", color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
@@ -421,7 +421,7 @@ fun BookSourceManagerSheet(
                                         }
                                     }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .padding(horizontal = 16.dp, vertical = 7.dp)
                         ) {
                             Text("解析并写入", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -474,7 +474,7 @@ fun BookSourceManagerSheet(
                         )
                     }
                     if (filterQuery.isNotEmpty()) {
-                        IconButton(onClick = { filterQuery = "" }, modifier = Modifier.size(22.dp)) {
+                        IconButton(onClick = { filterQuery = "" }, modifier = Modifier.size(36.dp)) {
                             Icon(Icons.Rounded.Close, "清空", tint = colors.labelSecondary, modifier = Modifier.size(14.dp))
                         }
                     }
@@ -484,7 +484,7 @@ fun BookSourceManagerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MiniChipAction("全部启用", colors.labelPrimary, glassCardBg, glassCardBorder) { onSetAllEnabled(true) }
@@ -551,7 +551,7 @@ fun BookSourceManagerSheet(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(glassCardBg)
                                 .border(0.7.dp, glassCardBorder, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(
@@ -651,7 +651,7 @@ fun BookSourceManagerSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -660,12 +660,12 @@ fun BookSourceManagerSheet(
                     text = "确定要删除已导入的 ${sources.size} 条网络书源吗？已打包入库的离线 EPUB 不会受影响。",
                     color = colors.labelSecondary,
                     fontSize = 13.sp,
-                    lineHeight = 19.sp
+                    lineHeight = 20.sp
                 )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -674,7 +674,7 @@ fun BookSourceManagerSheet(
                         .background(glassCardBg)
                         .border(0.7.dp, glassCardBorder, CircleShape)
                         .clickable { showClearConfirm = false }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("取消", color = colors.labelPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -688,7 +688,7 @@ fun BookSourceManagerSheet(
                             showClearConfirm = false
                             onDeleteAllSources()
                         }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("清空", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -804,7 +804,7 @@ fun OnlineBookDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+                .padding(horizontal = 18.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Top bar
@@ -881,7 +881,7 @@ fun OnlineBookDetailSheet(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(colors.accentBlue.copy(alpha = 0.14f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                         if (totalChapters > 0) {
                             Text(
@@ -916,7 +916,7 @@ fun OnlineBookDetailSheet(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             CircularProgressIndicator(color = colors.accentBlue, strokeWidth = 2.4.dp, modifier = Modifier.size(30.dp))
                             Text("正在从「${currentHit.sourceName}」解析目录…", color = colors.labelSecondary, fontSize = 13.sp)
@@ -933,7 +933,7 @@ fun OnlineBookDetailSheet(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(detailError ?: "解析失败", color = colors.destructiveRed, fontSize = 14.sp)
                             Row(
@@ -943,7 +943,7 @@ fun OnlineBookDetailSheet(
                                     .clickable { reloadNonce++ }
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(Icons.Rounded.Refresh, null, tint = Color.White, modifier = Modifier.size(16.dp))
                                 Text("重试解析", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -981,8 +981,8 @@ fun OnlineBookDetailSheet(
                             .clip(RoundedCornerShape(14.dp))
                             .background(glassCardBg)
                             .border(0.7.dp, glassCardBorder, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1085,7 +1085,7 @@ fun OnlineBookDetailSheet(
                             .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.18f else 0.11f))
                             .border(0.8.dp, colors.accentBlue.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                             .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1110,7 +1110,7 @@ fun OnlineBookDetailSheet(
                                     onDismiss()
                                     onOpenBook(readyBook)
                                 }
-                                .padding(vertical = 12.dp),
+                                .padding(vertical = 11.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(
@@ -1277,7 +1277,7 @@ fun OnlineCoverThumbnail(
             fontWeight = FontWeight.SemiBold,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(4.dp)
+            modifier = Modifier.padding(5.dp)
         )
         if (!coverUrl.isNullOrBlank()) {
             AsyncImage(
@@ -1321,7 +1321,7 @@ private fun SourceActionPill(
                 RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1346,7 +1346,7 @@ private fun MiniChipAction(
             .background(bgColor)
             .border(0.7.dp, borderColor, CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(label, color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
@@ -1365,7 +1365,7 @@ private fun ChapterNumberBox(
             .clip(RoundedCornerShape(8.dp))
             .background(colors.cardSurface)
             .border(0.7.dp, colors.divider, RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
         BasicTextField(

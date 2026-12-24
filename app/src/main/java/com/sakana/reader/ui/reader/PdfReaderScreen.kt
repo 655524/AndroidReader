@@ -627,7 +627,7 @@ fun PdfReaderScreen(
                                         .align(Alignment.Center)
                                         .padding(horizontal = 32.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
                                     Text(
                                         "当前 PDF 未检测到可提取文字层",
@@ -647,7 +647,7 @@ fun PdfReaderScreen(
                                             .clip(CircleShape)
                                             .background(colors.accentBlue)
                                             .clickable { viewMode = PdfViewMode.AUTO_CROP }
-                                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                                            .padding(horizontal = 20.dp, vertical = 10.dp)
                                     ) {
                                         Text("切换回切白边", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                     }
@@ -1248,142 +1248,149 @@ fun PdfReaderScreen(
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    LiquidGlassCircleButton(
-                        backdrop = pdfBackdrop,
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "返回",
-                        crystalClear = true,
-                        onClick = onBack,
-                    )
-
-                    LiquidGlassSurface(
-                        backdrop = pdfBackdrop,
-                        shape = CircleShape,
-                        blurRadius = 3.2.dp,
-                        refractionHeight = 16.dp,
-                        refractionAmount = 30.dp,
-                        chromaticAberration = true,
-                        crystalClear = true,
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 8.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = book.title,
-                                color = colors.labelPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "第 ${currentPage + 1} / $totalPages 页",
-                                color = colors.labelSecondary,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
+                        LiquidGlassCircleButton(
+                            backdrop = pdfBackdrop,
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "返回",
+                            crystalClear = true,
+                            minTouchTarget = if (ReaderTheme.layout.sizeClass == com.sakana.reader.ui.theme.ReaderWindowSizeClass.Compact) 40.dp else 48.dp,
+                            onClick = onBack,
+                        )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // One-Tap Landscape / Portrait Rotation for full-screen wide PDF reading
-                        LiquidGlassCircleButton(
+                        LiquidGlassSurface(
                             backdrop = pdfBackdrop,
-                            icon = Icons.Rounded.ScreenRotation,
-                            contentDescription = "横竖屏切换",
-                            size = 38.dp,
-                            iconSize = 18.dp,
+                            shape = CircleShape,
+                            blurRadius = 3.2.dp,
+                            refractionHeight = 16.dp,
+                            refractionAmount = 30.dp,
+                            chromaticAberration = true,
                             crystalClear = true,
-                            iconTint = if (isLandscapeLocked) colors.accentBlue else colors.labelPrimary,
-                            onClick = {
-                                val act = context as? Activity ?: return@LiquidGlassCircleButton
-                                val nextLandscape = !isLandscapeLocked
-                                isLandscapeLocked = nextLandscape
-                                act.requestedOrientation = if (nextLandscape) {
-                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                } else {
-                                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                }
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 6.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = book.title,
+                                    color = colors.labelPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "第 ${currentPage + 1} / $totalPages 页",
+                                    color = colors.labelSecondary,
+                                    fontSize = 11.sp
+                                )
                             }
-                        )
-                        LiquidGlassCircleButton(
-                            backdrop = pdfBackdrop,
-                            icon = Icons.Rounded.Draw,
-                            contentDescription = "标记批注模式",
-                            size = 38.dp,
-                            iconSize = 18.dp,
-                            crystalClear = true,
-                            iconTint = if (markupMode) colors.accentBlue else colors.labelPrimary,
-                            onClick = {
-                                markupMode = !markupMode
-                                toolMode = if (markupMode) PdfToolMode.PEN else PdfToolMode.VIEW
-                                if (markupMode) {
-                                    if (viewMode == PdfViewMode.CONTINUOUS || viewMode == PdfViewMode.REFLOW) {
-                                        viewMode = PdfViewMode.AUTO_CROP
-                                    }
-                                    zoomScale = 1f
-                                    panOffset = Offset.Zero
-                                }
-                            }
-                        )
-                        LiquidGlassCircleButton(
-                            backdrop = pdfBackdrop,
-                            icon = Icons.Rounded.DarkMode,
-                            contentDescription = "深色护眼模式",
-                            size = 38.dp,
-                            iconSize = 18.dp,
-                            crystalClear = true,
-                            iconTint = if (invertDark) colors.accentBlue else colors.labelPrimary,
-                            onClick = { onToggleDarkTheme(!invertDark) }
-                        )
-                        LiquidGlassCircleButton(
-                            backdrop = pdfBackdrop,
-                            icon = if (isBookmarkedHere) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            contentDescription = "书签",
-                            size = 38.dp,
-                            iconSize = 18.dp,
-                            crystalClear = true,
-                            iconTint = if (isBookmarkedHere) Color(0xFFFF453A) else colors.labelPrimary,
-                            onClick = {
-                                scope.launch {
-                                    if (isBookmarkedHere) {
-                                        repo.deleteBookmarkAt(book.id, 0, currentPage)
-                                        onShowMessage("已移除本页书签")
+                        }
+
+                        val compactBtnTarget = if (ReaderTheme.layout.sizeClass == com.sakana.reader.ui.theme.ReaderWindowSizeClass.Compact) 40.dp else 48.dp
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            // One-Tap Landscape / Portrait Rotation for full-screen wide PDF reading
+                            LiquidGlassCircleButton(
+                                backdrop = pdfBackdrop,
+                                icon = Icons.Rounded.ScreenRotation,
+                                contentDescription = "横竖屏切换",
+                                size = 38.dp,
+                                iconSize = 18.dp,
+                                minTouchTarget = compactBtnTarget,
+                                crystalClear = true,
+                                iconTint = if (isLandscapeLocked) colors.accentBlue else colors.labelPrimary,
+                                onClick = {
+                                    val act = context as? Activity ?: return@LiquidGlassCircleButton
+                                    val nextLandscape = !isLandscapeLocked
+                                    isLandscapeLocked = nextLandscape
+                                    act.requestedOrientation = if (nextLandscape) {
+                                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                     } else {
-                                        repo.insertBookmark(
-                                            BookmarkEntity(
-                                                id = UUID.randomUUID().toString(),
-                                                bookId = book.id,
-                                                chapterIndex = 0,
-                                                chapterTitle = "第 ${currentPage + 1} 页",
-                                                pageIndex = currentPage,
-                                                previewText = "${book.title} · 第 ${currentPage + 1} 页",
-                                            )
-                                        )
-                                        onShowMessage("已添加第 ${currentPage + 1} 页书签")
+                                        ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                                     }
                                 }
-                            }
-                        )
-                        LiquidGlassCircleButton(
-                            backdrop = pdfBackdrop,
-                            icon = Icons.Rounded.IosShare,
-                            contentDescription = "导出带批注 PDF",
-                            size = 38.dp,
-                            iconSize = 18.dp,
-                            crystalClear = true,
+                            )
+                            LiquidGlassCircleButton(
+                                backdrop = pdfBackdrop,
+                                icon = Icons.Rounded.Draw,
+                                contentDescription = "标记批注模式",
+                                size = 38.dp,
+                                iconSize = 18.dp,
+                                minTouchTarget = compactBtnTarget,
+                                crystalClear = true,
+                                iconTint = if (markupMode) colors.accentBlue else colors.labelPrimary,
+                                onClick = {
+                                    markupMode = !markupMode
+                                    toolMode = if (markupMode) PdfToolMode.PEN else PdfToolMode.VIEW
+                                    if (markupMode) {
+                                        if (viewMode == PdfViewMode.CONTINUOUS || viewMode == PdfViewMode.REFLOW) {
+                                            viewMode = PdfViewMode.AUTO_CROP
+                                        }
+                                        zoomScale = 1f
+                                        panOffset = Offset.Zero
+                                    }
+                                }
+                            )
+                            LiquidGlassCircleButton(
+                                backdrop = pdfBackdrop,
+                                icon = Icons.Rounded.DarkMode,
+                                contentDescription = "深色护眼模式",
+                                size = 38.dp,
+                                iconSize = 18.dp,
+                                minTouchTarget = compactBtnTarget,
+                                crystalClear = true,
+                                iconTint = if (invertDark) colors.accentBlue else colors.labelPrimary,
+                                onClick = { onToggleDarkTheme(!invertDark) }
+                            )
+                            LiquidGlassCircleButton(
+                                backdrop = pdfBackdrop,
+                                icon = if (isBookmarkedHere) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                contentDescription = "书签",
+                                size = 38.dp,
+                                iconSize = 18.dp,
+                                minTouchTarget = compactBtnTarget,
+                                crystalClear = true,
+                                iconTint = if (isBookmarkedHere) Color(0xFFFF453A) else colors.labelPrimary,
+                                onClick = {
+                                    scope.launch {
+                                        if (isBookmarkedHere) {
+                                            repo.deleteBookmarkAt(book.id, 0, currentPage)
+                                            onShowMessage("已移除本页书签")
+                                        } else {
+                                            repo.insertBookmark(
+                                                BookmarkEntity(
+                                                    id = UUID.randomUUID().toString(),
+                                                    bookId = book.id,
+                                                    chapterIndex = 0,
+                                                    chapterTitle = "第 ${currentPage + 1} 页",
+                                                    pageIndex = currentPage,
+                                                    previewText = "${book.title} · 第 ${currentPage + 1} 页",
+                                                )
+                                            )
+                                            onShowMessage("已添加第 ${currentPage + 1} 页书签")
+                                        }
+                                    }
+                                }
+                            )
+                            LiquidGlassCircleButton(
+                                backdrop = pdfBackdrop,
+                                icon = Icons.Rounded.IosShare,
+                                contentDescription = "导出带批注 PDF",
+                                size = 38.dp,
+                                iconSize = 18.dp,
+                                minTouchTarget = compactBtnTarget,
+                                crystalClear = true,
                             onClick = {
                                 if (isExporting) return@LiquidGlassCircleButton
                                 scope.launch {
@@ -1428,7 +1435,7 @@ fun PdfReaderScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     AnimatedContent(
                         targetState = markupMode,
@@ -1458,8 +1465,8 @@ fun PdfReaderScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     val pdfModes = listOf(
                                         PdfToolMode.VIEW to "浏览",
@@ -1486,7 +1493,7 @@ fun PdfReaderScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             if (toolMode == PdfToolMode.PEN) {
@@ -1592,7 +1599,7 @@ fun PdfReaderScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     // Draggable Display Mode Switcher: 切白边 / 整页 / 连续滚动
@@ -1611,7 +1618,9 @@ fun PdfReaderScreen(
                                             value = currentPage.toFloat() / (totalPages - 1).coerceAtLeast(1),
                                             onValueChange = { frac ->
                                                 jumpToPage((frac * (totalPages - 1)).roundToInt())
-                                            }
+                                            },
+                                            contentDescription = "PDF 页面进度",
+                                            valueDescription = { frac -> "第 ${(frac * (totalPages - 1)).roundToInt() + 1} / $totalPages 页" },
                                         )
                                     }
 
@@ -1738,7 +1747,7 @@ fun PdfReaderScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -1808,7 +1817,7 @@ fun PdfReaderScreen(
                                             onShowMessage("请输入 1 ~ $totalPages 之间的页码")
                                         }
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text("跳转", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -1824,8 +1833,8 @@ fun PdfReaderScreen(
                     LazyVerticalGrid(
                         state = gridState,
                         columns = GridCells.Fixed(3),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         items(count = totalPages, key = { it }) { pageIdx ->
@@ -1942,7 +1951,7 @@ fun PdfReaderScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
@@ -1984,6 +1993,8 @@ fun PdfReaderScreen(
                     AppleSlimSlider(
                         value = ((settings.fontSizeSp - 12f) / 22f).coerceIn(0f, 1f),
                         onValueChange = { f -> onUpdateSettings { it.copy(fontSizeSp = 12f + f * 22f) } },
+                        contentDescription = "字号",
+                        valueDescription = { f -> "${(12f + f * 22f).roundToInt()} sp" },
                     )
 
                     Row(
@@ -2000,6 +2011,8 @@ fun PdfReaderScreen(
                             val snapped = (((300f + f * 400f) / 100f).roundToInt() * 100).coerceIn(300, 700)
                             onUpdateSettings { it.copy(fontWeightValue = snapped, boldText = snapped >= 600) }
                         },
+                        contentDescription = "字重",
+                        valueDescription = { f -> "${(((300f + f * 400f) / 100f).roundToInt() * 100).coerceIn(300, 700)}" },
                     )
 
                     Row(
@@ -2013,6 +2026,8 @@ fun PdfReaderScreen(
                     AppleSlimSlider(
                         value = ((settings.lineHeight - 1.2f) / 1.2f).coerceIn(0f, 1f),
                         onValueChange = { f -> onUpdateSettings { it.copy(lineHeight = 1.2f + f * 1.2f) } },
+                        contentDescription = "行距",
+                        valueDescription = { f -> String.format(Locale.US, "%.2fx", 1.2f + f * 1.2f) },
                     )
 
                     Row(
@@ -2026,6 +2041,8 @@ fun PdfReaderScreen(
                     AppleSlimSlider(
                         value = (settings.paragraphSpacingEm / 2.0f).coerceIn(0f, 1f),
                         onValueChange = { f -> onUpdateSettings { it.copy(paragraphSpacingEm = f * 2.0f) } },
+                        contentDescription = "段距",
+                        valueDescription = { f -> String.format(Locale.US, "%.2fem", f * 2.0f) },
                     )
 
                     Row(
@@ -2039,6 +2056,8 @@ fun PdfReaderScreen(
                     AppleSlimSlider(
                         value = ((settings.marginHorizontalDp - 12f) / 60f).coerceIn(0f, 1f),
                         onValueChange = { f -> onUpdateSettings { it.copy(marginHorizontalDp = 12f + f * 60f) } },
+                        contentDescription = "左右边距",
+                        valueDescription = { f -> "${(12f + f * 60f).roundToInt()} dp" },
                     )
 
                     Row(
@@ -2288,7 +2307,7 @@ private fun PdfThumbnailGridTile(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 4.dp)
+                .padding(bottom = 5.dp)
                 .clip(CircleShape)
                 .background(if (isCurrent) colors.accentBlue else Color.Black.copy(alpha = 0.58f))
                 .padding(horizontal = 8.dp, vertical = 2.dp)

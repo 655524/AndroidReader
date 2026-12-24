@@ -36,6 +36,7 @@ data class ReaderExtendedColors(
     val accentBlueSoftBg: Color,
     val accentBlueSoftText: Color,
     val destructiveRed: Color,
+    val success: Color = Color(0xFF1E7E34),
     val glassTint: Color,
     val glassTintStrong: Color,
     val glassHighlightTop: Color,
@@ -55,13 +56,13 @@ private val DarkExtendedColors = ReaderExtendedColors(
     divider = Color(0xFF2C2C2E),
     labelPrimary = Color(0xFFFFFFFF),
     labelSecondary = Color(0xFF98989F),
-    // WCAG 2.2 AA calibrated (4.96:1 on #1C1C1E, per ALG-Library v1.2.0)
     labelTertiary = Color(0xFF8A8A91),
     accentBlue = Color(0xFF0A84FF),
     onAccent = Color.White,
     accentBlueSoftBg = Color(0xFF133256),
     accentBlueSoftText = Color(0xFF54A8FF),
     destructiveRed = Color(0xFFFF453A),
+    success = Color(0xFF30D158),
     glassTint = Color(0xB81A1A1E),
     glassTintStrong = Color(0xCC1E1E23),
     glassHighlightTop = Color(0x52FFFFFF),
@@ -81,13 +82,13 @@ private val LightExtendedColors = ReaderExtendedColors(
     divider = Color(0xFFE2E2E7),
     labelPrimary = Color(0xFF111113),
     labelSecondary = Color(0xFF686870),
-    // WCAG 2.2 AA calibrated (4.51:1 on #F5F5F7, 4.91:1 on #FFFFFF, per ALG-Library v1.2.0)
     labelTertiary = Color(0xFF707078),
     accentBlue = Color(0xFF007AFF),
     onAccent = Color.White,
     accentBlueSoftBg = Color(0xFFE5F1FF),
     accentBlueSoftText = Color(0xFF006AE0),
     destructiveRed = Color(0xFFFF3B30),
+    success = Color(0xFF1E7E34),
     glassTint = Color(0xAEFFFFFF),
     glassTintStrong = Color(0xC8F8F8FA),
     glassHighlightTop = Color(0xEEFFFFFF),
@@ -105,6 +106,7 @@ internal fun ReaderExtendedColors.withHighContrast(): ReaderExtendedColors = if 
         labelTertiary = Color(0xFFAEAEB2),
         divider = Color(0xFF545458),
         accentBlue = Color(0xFF409CFF),
+        accentBlueSoftText = Color(0xFF70B8FF),
         onAccent = Color(0xFF061529),
         destructiveRed = Color(0xFFFF6961),
         glassTint = Color(0xE61C1C1E),
@@ -117,6 +119,7 @@ internal fun ReaderExtendedColors.withHighContrast(): ReaderExtendedColors = if 
         labelTertiary = Color(0xFF545458),
         divider = Color(0xFF8E8E93),
         accentBlue = Color(0xFF0040DD),
+        accentBlueSoftText = Color(0xFF0036BD),
         onAccent = Color.White,
         destructiveRed = Color(0xFFC71F16),
         glassTint = Color(0xE6FFFFFF),
@@ -163,37 +166,33 @@ private val AppleInspiredTypography = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
         lineHeight = 40.sp,
-        letterSpacing = 0.35.sp
+        letterSpacing = (-0.5).sp
     ),
     headlineMedium = TextStyle(
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = (-0.26).sp
+        letterSpacing = (-0.3).sp
     ),
     titleLarge = TextStyle(
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 25.sp,
-        letterSpacing = (-0.45).sp
     ),
     titleMedium = TextStyle(
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
-        letterSpacing = (-0.31).sp
     ),
     bodyLarge = TextStyle(
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 24.sp,
-        letterSpacing = (-0.31).sp
     ),
     bodyMedium = TextStyle(
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        letterSpacing = (-0.15).sp
     ),
     labelMedium = TextStyle(
         fontWeight = FontWeight.Medium,
@@ -204,34 +203,27 @@ private val AppleInspiredTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.06.sp
     )
 )
 
 object ReaderTheme {
     val colors: ReaderExtendedColors
-        @Composable
-        get() = LocalReaderColors.current
+        @Composable get() = LocalReaderColors.current
 
     val spacing: ReaderSpacing
-        @Composable
-        get() = LocalReaderSpacing.current
+        @Composable get() = LocalReaderSpacing.current
 
     val radii: ReaderRadii
-        @Composable
-        get() = LocalReaderRadii.current
+        @Composable get() = LocalReaderRadii.current
 
     val typography: ReaderTypography
-        @Composable
-        get() = LocalReaderTypography.current
+        @Composable get() = LocalReaderTypography.current
 
     val accessibility: ReaderAccessibilityConfig
-        @Composable
-        get() = LocalReaderAccessibility.current
+        @Composable get() = LocalReaderAccessibility.current
 
     val layout: ReaderLayoutMetrics
-        @Composable
-        get() = LocalReaderLayoutMetrics.current
+        @Composable get() = LocalReaderLayoutMetrics.current
 }
 
 @Composable
@@ -239,9 +231,6 @@ fun AndroidReaderTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     reduceTransparency: Boolean = false,
     highContrast: Boolean = false,
-    spacing: ReaderSpacing = ReaderSpacing(),
-    radii: ReaderRadii = ReaderRadii(),
-    typography: ReaderTypography = ReaderTypography(),
     content: @Composable () -> Unit
 ) {
     val baseColors = if (darkTheme) DarkExtendedColors else LightExtendedColors
@@ -254,8 +243,27 @@ fun AndroidReaderTheme(
             highContrast = highContrast,
         )
     }
+    val spacing = remember { ReaderSpacing() }
+    val radii = remember { ReaderRadii() }
+    val typography = remember { ReaderTypography() }
     val layoutMetrics = rememberReaderLayoutMetrics()
-    val materialScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+
+    val materialScheme = remember(darkTheme, highContrast, extendedColors) {
+        val base = if (darkTheme) DarkColorScheme else LightColorScheme
+        if (highContrast) {
+            base.copy(
+                primary = extendedColors.accentBlue,
+                onPrimary = extendedColors.onAccent,
+                onBackground = extendedColors.labelPrimary,
+                onSurface = extendedColors.labelPrimary,
+                onSurfaceVariant = extendedColors.labelSecondary,
+                outline = extendedColors.divider,
+                error = extendedColors.destructiveRed,
+            )
+        } else {
+            base
+        }
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {

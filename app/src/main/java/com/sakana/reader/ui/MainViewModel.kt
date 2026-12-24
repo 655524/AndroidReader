@@ -85,6 +85,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val appThemeMode: StateFlow<AppearanceMode> = prefs.appThemeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppearanceMode.SYSTEM)
 
+    val reduceTransparency: StateFlow<Boolean> = prefs.reduceTransparency
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val highContrast: StateFlow<Boolean> = prefs.highContrast
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val customFonts: StateFlow<List<CustomFontItem>> = prefs.customFonts
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -177,6 +183,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAppThemeMode(mode: AppearanceMode) {
         viewModelScope.launch { prefs.setAppThemeMode(mode) }
+    }
+
+    fun setReduceTransparency(enabled: Boolean) {
+        viewModelScope.launch { prefs.setReduceTransparency(enabled) }
+    }
+
+    fun setHighContrast(enabled: Boolean) {
+        viewModelScope.launch { prefs.setHighContrast(enabled) }
     }
 
     fun setDailyGoalMinutes(minutes: Int) {

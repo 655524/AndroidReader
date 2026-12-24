@@ -150,7 +150,7 @@ fun OnboardingOverlay(
     val onboardingCardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
             modifier = cardModifier
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 22.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -166,7 +166,7 @@ fun OnboardingOverlay(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
                 Text(
                     text = "跳过",
@@ -176,7 +176,7 @@ fun OnboardingOverlay(
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable(onClick = onFinish)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
 
@@ -221,8 +221,8 @@ fun OnboardingOverlay(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -245,7 +245,7 @@ fun OnboardingOverlay(
                             text = "直接在真实阅读器中边操作边熟悉核心功能",
                             color = colors.labelSecondary,
                             fontSize = 12.sp,
-                            lineHeight = 17.sp
+                            lineHeight = 16.sp
                         )
                     }
                 }
@@ -269,9 +269,9 @@ fun OnboardingOverlay(
                                 if (colors.isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
                                 RoundedCornerShape(13.dp)
                             )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier
@@ -314,7 +314,7 @@ fun OnboardingOverlay(
                     .clip(CircleShape)
                     .background(colors.accentBlue)
                     .clickable(onClick = onStartInteractiveTutorial)
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = 13.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -341,7 +341,7 @@ fun OnboardingOverlay(
                 color = colors.labelTertiary,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = 10.dp)
             )
         }
     }
@@ -554,7 +554,7 @@ fun ReaderInteractiveTutorialOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 15.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Top status row: badge + skip/close
@@ -665,7 +665,7 @@ fun ReaderInteractiveTutorialOverlay(
                                             .clip(CircleShape)
                                             .background(colors.accentBlue)
                                             .clickable(onClick = onFinishTutorial)
-                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            .padding(horizontal = 14.dp, vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -684,7 +684,7 @@ fun ReaderInteractiveTutorialOverlay(
                                         .fillMaxWidth()
                                         .padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -714,7 +714,7 @@ fun ReaderInteractiveTutorialOverlay(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier

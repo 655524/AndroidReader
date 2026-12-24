@@ -42,11 +42,12 @@ jobs:
 
       - name: Build Release APK
         env:
+          CI_AGP_VERSION: "8.13.2"
           KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
           KEYSTORE_PASSWORD: ${{ secrets.READER_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.READER_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.READER_KEY_PASSWORD }}
-        run: gradle :app:assembleRelease -x lintVitalRelease --stacktrace
+        run: gradle :app:assembleRelease --stacktrace
 
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
@@ -70,7 +71,7 @@ jobs:
             exit 1
           fi
 
-          OUT_REL="${RELEASE_DIR}/AndroidReader-${TAG_NAME}-release.apk"
+          OUT_REL="${RELEASE_DIR}/SakanaReader-${TAG_NAME}.apk"
           cp -f "${RELEASE_APK}" "${OUT_REL}"
 
           if gh release view "${TAG_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then

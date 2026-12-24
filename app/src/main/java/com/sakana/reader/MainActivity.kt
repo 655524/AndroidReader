@@ -110,10 +110,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -199,6 +201,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val appThemeMode by viewModel.appThemeMode.collectAsState()
+            val reduceTransparency by viewModel.reduceTransparency.collectAsState()
+            val highContrast by viewModel.highContrast.collectAsState()
             val systemDark = isSystemInDarkTheme()
             var ambientDark by remember { mutableStateOf(systemDark) }
 
@@ -232,7 +236,11 @@ class MainActivity : ComponentActivity() {
                 AppearanceMode.AMBIENT -> ambientDark
             }
 
-            AndroidReaderTheme(darkTheme = darkTheme) {
+            AndroidReaderTheme(
+                darkTheme = darkTheme,
+                reduceTransparency = reduceTransparency,
+                highContrast = highContrast,
+            ) {
                 ReaderAppRoot(
                     viewModel = viewModel,
                     resolvedDarkTheme = darkTheme,
@@ -390,6 +398,8 @@ private fun ReaderAppRoot(
     val selectedFilter by viewModel.selectedFilter.collectAsState()
     val selectedCollectionId by viewModel.selectedCollectionId.collectAsState()
     val appThemeMode by viewModel.appThemeMode.collectAsState()
+    val reduceTransparency by viewModel.reduceTransparency.collectAsState()
+    val highContrast by viewModel.highContrast.collectAsState()
     val customFonts by viewModel.customFonts.collectAsState()
     val onboardingCompleted by viewModel.onboardingCompleted.collectAsState()
     val isImporting by viewModel.isImporting.collectAsState()
@@ -886,7 +896,7 @@ private fun ReaderAppRoot(
                             .align(Alignment.BottomCenter)
                             .onGloballyPositioned { coords ->
                                 val pos = coords.positionInRoot()
-                                val vPadPx = with(density) { 14.dp.toPx() }
+                                val vPadPx = with(density) { 12.dp.toPx() }
                                 navBarTopYInRoot = pos.y + vPadPx
                                 navBarBottomYInRoot = pos.y + coords.size.height.toFloat() - vPadPx
                             }
@@ -898,11 +908,15 @@ private fun ReaderAppRoot(
                         anchorBounds = homeSettingsAnchor,
                         backdrop = shellBackdrop,
                         appThemeMode = appThemeMode,
+                        reduceTransparency = reduceTransparency,
+                        highContrast = highContrast,
                         readerSettings = readerSettings,
                         customFonts = customFonts,
                         bookSourceCount = bookSources.size,
                         onDismiss = { showHomeSettingsSheet = false },
                         onChangeAppTheme = { viewModel.setAppThemeMode(it) },
+                        onChangeReduceTransparency = { viewModel.setReduceTransparency(it) },
+                        onChangeHighContrast = { viewModel.setHighContrast(it) },
                         onUpdateReaderSettings = { transform ->
                             scope.launch { viewModel.prefs.updateReaderSettings(transform) }
                         },
@@ -1395,31 +1409,38 @@ private fun ReaderAppRoot(
             }
 
             // Importing Progress Glass Pill
+            val spacing = ReaderTheme.spacing
+            val typography = ReaderTheme.typography
             AnimatedVisibility(
                 visible = isImporting,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = stableStatusBarTop + 16.dp)
+                    .padding(top = stableStatusBarTop + spacing.space200)
             ) {
                 LiquidGlassSurface(
                     backdrop = if (activeBook == null) shellBackdrop else null,
                     shape = CircleShape,
                     strongTint = true,
                     enableOuterShadow = false,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = spacing.space200, vertical = spacing.space150),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CircularProgressIndicator(
                             color = colors.accentBlue,
                             strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(spacing.iconSm)
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("正在解析并导入图书…", color = colors.labelPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Spacer(modifier = Modifier.width(spacing.space100))
+                        Text(
+                            text = "正在解析并导入图书…",
+                            color = colors.labelPrimary,
+                            style = typography.footnoteEmphasized,
+                        )
                     }
                 }
             }
@@ -1433,7 +1454,7 @@ private fun ReaderAppRoot(
                     exit = fadeOut() + slideOutVertically { -it },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = stableStatusBarTop + 16.dp)
+                        .padding(top = stableStatusBarTop + spacing.space200)
                 ) {
                 toastMessage?.let { msg ->
                     LiquidGlassSurface(
@@ -1441,13 +1462,13 @@ private fun ReaderAppRoot(
                         shape = CircleShape,
                         strongTint = true,
                         enableOuterShadow = false,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     ) {
                         Text(
                             text = msg,
                             color = colors.labelPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            style = typography.footnoteEmphasized,
+                            modifier = Modifier.padding(horizontal = spacing.space200, vertical = spacing.space150)
                         )
                     }
                 }

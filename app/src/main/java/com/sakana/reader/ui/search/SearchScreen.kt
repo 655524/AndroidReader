@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -217,6 +218,10 @@ fun SearchScreen(
     val stableStatusBarTop = LocalStableStatusBarTop.current
     val statusBarTop = if (stableStatusBarTop > 0.dp) stableStatusBarTop else liveStatusBarTop
 
+    val spacing = ReaderTheme.spacing
+    val radii = ReaderTheme.radii
+    val typography = ReaderTheme.typography
+    val layout = ReaderTheme.layout
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -227,32 +232,30 @@ fun SearchScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = layout.margin, vertical = spacing.space150),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "搜索",
                 color = colors.labelPrimary,
-                fontSize = 34.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.8).sp,
+                style = typography.largeTitleEmphasized,
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(spacing.space100)
             ) {
                 if (enabledTextSources.isNotEmpty()) {
                     Text(
                         text = "${enabledTextSources.size} 书源",
                         color = colors.accentBlue,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = typography.caption1Emphasized,
                         modifier = Modifier
+                            .heightIn(min = 36.dp)
                             .clip(CircleShape)
                             .background(colors.accentBlue.copy(alpha = if (colors.isDark) 0.20f else 0.12f))
                             .clickable { onOpenBookSourceManager(globeAnchorBounds) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = spacing.space150, vertical = spacing.space100)
                     )
                 }
                 LiquidGlassCircleButton(
@@ -260,7 +263,7 @@ fun SearchScreen(
                     contentDescription = "网络书源管理",
                     backdrop = null,
                     size = 40.dp,
-                    iconSize = 20.dp,
+                    iconSize = spacing.iconMd,
                     onClick = { onOpenBookSourceManager(globeAnchorBounds) },
                     modifier = Modifier
                         .morphTriggerVisibility(isBookSourceManagerExpanded, MorphIconMotion.PillPress)
@@ -281,16 +284,16 @@ fun SearchScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp)
+                .padding(horizontal = layout.margin)
+                .padding(bottom = spacing.space150)
         ) {
             LiquidGlassSegmentedControl(
                 items = listOf("本地书库", "网络书源"),
                 selectedIndex = searchTab,
                 onSelect = { idx -> searchTab = idx },
-                cornerRadius = 15.dp,
+                cornerRadius = radii.md,
                 fontSizeSp = 13f,
-                itemHeight = 34.dp,
+                itemHeight = 36.dp,
                 accentPill = true,
             )
         }
@@ -304,7 +307,7 @@ fun SearchScreen(
                 .clip(CircleShape)
                 .background(colors.cardSurface)
                 .border(0.6.dp, colors.divider, CircleShape)
-                .padding(start = 16.dp, end = 6.dp),
+                .padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -383,10 +386,10 @@ fun SearchScreen(
                         .clickable(enabled = query.isNotBlank() && enabledTextSources.isNotEmpty()) {
                             triggerOnlineSearch(query)
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("搜书", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("搜书", color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 Spacer(modifier = Modifier.width(6.dp))
@@ -470,7 +473,7 @@ fun SearchScreen(
                                                 registry?.pinClickOrigin(book.id, coverBounds)
                                                 onOpenBook(book)
                                             }
-                                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                                            .padding(horizontal = 20.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         BookCoverView(
@@ -536,7 +539,7 @@ fun SearchScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -577,7 +580,7 @@ fun SearchScreen(
                                         onlineSearchJob?.cancel()
                                         isSearchingOnline = false
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -593,13 +596,13 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 24.dp)
+                                .padding(horizontal = 28.dp)
                                 .padding(bottom = 110.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CloudDownload,
@@ -625,11 +628,11 @@ fun SearchScreen(
                                         .clip(CircleShape)
                                         .background(colors.accentBlue)
                                         .clickable { onOpenBookSourceManager(globeAnchorBounds) }
-                                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                                        .padding(horizontal = 22.dp, vertical = 10.dp)
                                 ) {
                                     Text(
                                         text = if (bookSources.isEmpty()) "导入网络书源" else "管理书源开关",
-                                        color = Color.White,
+                                        color = colors.onAccent,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -642,7 +645,7 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 24.dp)
+                                .padding(horizontal = 28.dp)
                                 .padding(bottom = 110.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -659,7 +662,7 @@ fun SearchScreen(
                                 Text(
                                     text = "已就绪 ${enabledTextSources.size} 条网络书源",
                                     color = colors.labelPrimary,
-                                    fontSize = 17.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
@@ -676,7 +679,7 @@ fun SearchScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 24.dp)
+                                .padding(horizontal = 28.dp)
                                 .padding(bottom = 110.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -711,7 +714,7 @@ fun SearchScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { onSelectOnlineBook(hit, arrowCoords.toAnchorBoundsPx()) }
-                                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                                            .padding(horizontal = 20.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         OnlineCoverThumbnail(

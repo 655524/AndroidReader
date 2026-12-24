@@ -14,7 +14,8 @@ import androidx.compose.ui.unit.sp
 /**
  * Unified 8dp macro / 4dp micro spacing scale aligned with ALG-Library v1.2.0 DESIGN_SPEC.
  *
- * - `space025 (2.dp)` is reserved for hairline strokes, optical icon alignment, and badge offsets.
+ * - `space025 (2.dp)` is strictly reserved for hairline strokes, optical icon alignment,
+ *   and compact badge offsets.
  * - `space100 (8.dp)` is the base unit and minimum separation between adjacent touch targets.
  * - `space600 (48.dp)` is the Android minimum touch target reference.
  */
@@ -58,7 +59,7 @@ data class ReaderRadii(
 
 /**
  * Semantic typography scale aligned with Apple HIG 2025-12 Dynamic Type specifications
- * (Default vs Emphasized weights) and ALG-Library v1.2.0 DESIGN_SPEC.
+ * (Default vs Emphasized weights) and Android `sp` baseline.
  *
  * Hard floor: `11.sp` (`caption2`). Never use `< 11.sp` or fractional `.sp` literals.
  */
@@ -221,6 +222,9 @@ enum class ReaderWindowSizeClass {
     ExtraLarge,
 }
 
+/**
+ * Responsive layout metrics computed from [ReaderWindowSizeClass].
+ */
 @Immutable
 data class ReaderLayoutMetrics(
     val sizeClass: ReaderWindowSizeClass,

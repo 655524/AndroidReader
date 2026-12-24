@@ -68,6 +68,8 @@ class PreferencesRepository(private val context: Context) {
         val LIBRARY_GROUP_SERIES = booleanPreferencesKey("library_group_series")
         val CUSTOM_FONTS_JSON = stringPreferencesKey("custom_fonts_json")
         val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
+        val REDUCE_TRANSPARENCY = booleanPreferencesKey("reduce_transparency")
+        val HIGH_CONTRAST = booleanPreferencesKey("high_contrast")
         val DEFAULT_SLIDE_MIGRATED_V144 = booleanPreferencesKey("default_slide_migrated_v144")
         val ONBOARDING_COMPLETED_V14 = booleanPreferencesKey("onboarding_completed_v14")
         val SAMPLE_BOOKS_SEEDED_V144 = booleanPreferencesKey("sample_books_seeded_v144")
@@ -154,6 +156,22 @@ class PreferencesRepository(private val context: Context) {
                 prefs[Keys.APP_THEME_MODE] ?: prefs[Keys.APPEARANCE_MODE] ?: AppearanceMode.SYSTEM.name
             )
         }.getOrDefault(AppearanceMode.SYSTEM)
+    }
+
+    val reduceTransparency: Flow<Boolean> = context.readerDataStore.data.map { prefs ->
+        prefs[Keys.REDUCE_TRANSPARENCY] ?: false
+    }
+
+    val highContrast: Flow<Boolean> = context.readerDataStore.data.map { prefs ->
+        prefs[Keys.HIGH_CONTRAST] ?: false
+    }
+
+    suspend fun setReduceTransparency(enabled: Boolean) {
+        context.readerDataStore.edit { it[Keys.REDUCE_TRANSPARENCY] = enabled }
+    }
+
+    suspend fun setHighContrast(enabled: Boolean) {
+        context.readerDataStore.edit { it[Keys.HIGH_CONTRAST] = enabled }
     }
 
     val onboardingCompleted: Flow<Boolean> = context.readerDataStore.data.map { prefs ->
